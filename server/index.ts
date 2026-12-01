@@ -1549,6 +1549,39 @@ app.post("/api/expenses", requirePermission("sales.write"), async (req, res) => 
   res.status(201).json(expense);
 });
 
+app.put("/api/expenses/:id", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res);
+  if (!branchId) return;
+  const organizationId = req.session!.organizationId;
+  const input = parseInput(expenseInput, req.body);
+  const result = await db.$transaction(async tx => {
+    const expense = await tx.expense.findFirst({ where: { id: String(req.params.id), organizationId, branchId } });
+    if (!expense) return { error: "Expense not found", status: 404 } as const;
+    const paymentChanged = Number(expense.amount) !== input.amount || expense.paymentMode !== input.paymentMode || expense.expenseDate.getTime() !== input.expenseDate.getTime() || expense.category !== input.category || (expense.paidTo || "") !== (input.paidTo || "");
+    if (paymentChanged) {
+      const payments = await tx.payment.findMany({ where: {
+        organizationId, branchId, direction: "OUT", mode: expense.paymentMode,
+        amount: expense.amount, paidAt: expense.expenseDate,
+        reference: `Expense: ${expense.category}${expense.paidTo ? ` (${expense.paidTo})` : ""}`,
+      }, take: 2 });
+      if (payments.length !== 1) return { error: "Cannot identify the original expense payment uniquely. Please reconcile its payment entry before editing.", status: 409 } as const;
+      await tx.payment.update({ where: { id: payments[0].id }, data: {
+        amount: input.amount, mode: input.paymentMode, paidAt: input.expenseDate,
+        reference: `Expense: ${input.category}${input.paidTo ? ` (${input.paidTo})` : ""}`,
+      } });
+    }
+    const updated = await tx.expense.update({ where: { id: expense.id }, data: input });
+    await tx.auditEvent.create({ data: {
+      organizationId, actorId: req.session!.userId, action: "expense.updated",
+      entityType: "Expense", entityId: expense.id,
+      metadata: { category: input.category, amount: input.amount, paymentMode: input.paymentMode },
+    } });
+    return { expense: updated };
+  });
+  if ("error" in result) return res.status(result.status!).json({ error: result.error });
+  res.json(result.expense);
+});
+
 app.delete("/api/expenses/:id", requirePermission("sales.write"), async (req, res) => {
   const branchId = requireBranch(req, res);
   if (!branchId) return;

@@ -376,6 +376,9 @@ export const api = {
       body: JSON.stringify(data),
     });
   },
+  async updateExpense(id: string, data: Omit<Expense, "id">) {
+    return request<Expense>(`/expenses/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  },
   async deleteExpense(id: string) {
     return request<{ ok: boolean }>(`/expenses/${id}`, { method: "DELETE" });
   },
