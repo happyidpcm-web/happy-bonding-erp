@@ -5,7 +5,7 @@ import { findInvoiceParty } from "./utils/invoiceParty";
 import { matchesItemSearch } from "./utils/itemSearch";
 import { indexParties, searchParties } from "./utils/partySearch";
 import { useDismissibleDropdown } from "./hooks/useDismissibleDropdown";
-import { timeFilterRange, isInvoiceInDateRange, isValidCustomDateRange, type CustomDateRange, type DateRangeSelection } from "./utils/invoiceDateRange";
+import { invoiceExcelDate, timeFilterRange, isInvoiceInDateRange, isValidCustomDateRange, type CustomDateRange, type DateRangeSelection } from "./utils/invoiceDateRange";
 export { isInvoiceInDateRange, type CustomDateRange } from "./utils/invoiceDateRange";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1480,7 +1480,7 @@ function SalesInvoicesListView({
     try {
       const data = filtered.map(invoice => {
         const received = invoice.paidAmount ?? (invoice.status === "Paid" ? invoice.amount : 0);
-        return [invoice.date, invoice.number, invoice.party, invoice.amount, received, Math.max(0, invoice.amount - received), invoice.status];
+        return [invoiceExcelDate(invoice), invoice.number, invoice.party, invoice.amount, received, Math.max(0, invoice.amount - received), invoice.status];
       });
       const totals = filtered.reduce((sum, invoice) => {
         const received = invoice.paidAmount ?? (invoice.status === "Paid" ? invoice.amount : 0);
@@ -1494,6 +1494,7 @@ function SalesInvoicesListView({
       sheet["!cols"] = [28, 26, 48, 22, 22, 22, 20].map(wch => ({ wch }));
       sheet["!autofilter"] = { ref: `A1:G${data.length + 1}` };
       for (let row = 1; row <= data.length + 1; row++) {
+        if (row <= data.length) sheet[XLSX.utils.encode_cell({ r: row, c: 0 })].z = "m/d/yyyy";
         for (const col of [3, 4, 5]) sheet[XLSX.utils.encode_cell({ r: row, c: col })].z = "#,##0.00";
       }
       const workbook = XLSX.utils.book_new();
