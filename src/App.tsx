@@ -81,6 +81,7 @@ const nav: { section: string; items: { id: Page; label: string; icon: typeof Lay
   ]},
   { section: "FINANCE", items: [
     { id: "daily_summary", label: "Daily Summary", icon: BarChart3 },
+    { id: "upi_expenses", label: "UPI Expenses", icon: Receipt },
     { id: "cash", label: "Cash & Bank", icon: WalletCards },
     { id: "expenses", label: "Store Expenses", icon: Receipt },
     { id: "pos", label: "POS Billing", icon: ShoppingCart },
@@ -543,6 +544,7 @@ export default function App() {
         {page === "debit_note" && <GenericVoucherPage title="Debit Note" subtitle="Issue debit notes to suppliers for price differences or returns." action="+ Create Debit Note" icon={ClipboardList} type="Debit Note" parties={partyRows} products={productRows} invoices={invoiceRows} notify={notify} />}
         {page === "purchase_orders" && <GenericVoucherPage title="Purchase Orders" subtitle="Send POs to vendors & manage upcoming stock shipments." action="+ Create PO" icon={Boxes} type="Purchase Order" parties={partyRows} products={productRows} invoices={invoiceRows} notify={notify} />}
         {page === "expenses" && <ExpensesModule notify={notify} currentBranchId={currentBranchId} />}
+        {page === "upi_expenses" && <ExpensesModule notify={notify} currentBranchId={currentBranchId} upiOnly />}
         {page === "daily_summary" && <DailySummary key={currentBranchId} branchId={currentBranchId} onOpenInvoice={async id => { const invoice = await api.sale(id); setActiveInvoiceModal(invoice); }} />}
 
         {page === "reminders" && <RemindersModule parties={partyRows} invoices={invoiceRows} notify={notify} />}
