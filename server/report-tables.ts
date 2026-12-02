@@ -5,7 +5,7 @@ import { requireBranch } from './auth.js';
 import { reportBounds, reportQuery, matchesReportTime, storeCalendarDate } from './report-data.js';
 
 type Row = Record<string, string | number>;
-const kinds = z.enum(['coupon-report', 'purchase-summary', 'expense-transactions', 'expense-category', 'cash-bank', 'stock-detail', 'item-party', 'party-item', 'category-sales', 'hsn-sales', 'gst-sales', 'gst-purchases', 'party-outstanding', 'party-ledger', 'audit-trail', 'sales-staff', 'daybook-staff', 'sales-returns', 'bill-profit', 'sales-summary', 'receivable-ageing']);
+const kinds = z.enum(['invoice-collections', 'coupon-report', 'purchase-summary', 'expense-transactions', 'expense-category', 'cash-bank', 'stock-detail', 'item-party', 'party-item', 'category-sales', 'hsn-sales', 'gst-sales', 'gst-purchases', 'party-outstanding', 'party-ledger', 'audit-trail', 'sales-staff', 'daybook-staff', 'sales-returns', 'bill-profit', 'sales-summary', 'receivable-ageing']);
 export const reportTablesRouter = Router();
 reportTablesRouter.get('/:kind', async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
@@ -27,7 +27,19 @@ reportTablesRouter.get('/:kind', async (req, res) => {
     }
     return [...grouped.values()];
   };
-  if (kind === 'coupon-report') {
+  if (kind === 'invoice-collections') {
+    const records = await db.payment.findMany({
+      where: { ...scope, direction: 'IN', paidAt: bounds.timestampWhere },
+      include: { allocations: { where: { salesInvoice: { ...scope, status: 'POSTED' } }, include: { salesInvoice: { include: { party: true } } } } },
+      orderBy: { paidAt: 'desc' },
+    });
+    columns = ['Date', 'Invoice', 'Party', 'Amount', 'Mode', 'Received']; moneyColumns = ['Amount', 'Received'];
+    rows = records.filter(p => !p.reference?.startsWith('Expense: ') && matchesReportTime(storeCalendarDate(p.paidAt), p.paidAt, q)).flatMap(p => p.allocations.filter(a => num(a.amount) > 0).map(a => ({
+      Date: date(a.salesInvoice.invoiceDate), 'Invoice ID': a.salesInvoice.id, Invoice: a.salesInvoice.invoiceNumber,
+      Party: a.salesInvoice.party?.name || 'Cash Sale', Amount: num(a.salesInvoice.grandTotal), Mode: p.mode, Received: num(a.amount),
+    })));
+    note = 'Invoices with collections in the selected period, including payments against older bills.';
+  } else if (kind === 'coupon-report') {
     const invoices = await db.salesInvoice.findMany({ where: { ...scope, status: 'POSTED', couponDiscount: { gt: 0 }, invoiceDate: bounds.where }, include: { party: true }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }] });
     columns = ['Date', 'Invoice', 'Customer', 'Phone', 'Coupon Discount', 'Invoice Amount'];
     moneyColumns = ['Coupon Discount', 'Invoice Amount'];
@@ -129,7 +141,7 @@ reportTablesRouter.get('/:kind', async (req, res) => {
       note = 'Gross profit before returns and operating expenses, using cost recorded at sale. Bills without a complete cost snapshot are excluded from cost/profit totals.';
     } else if (kind === 'sales-summary') {
       columns = ['Date', 'Invoice', 'Party', 'Amount', 'Paid', 'Balance']; moneyColumns = ['Amount', 'Paid', 'Balance'];
-      rows = selected.map(i => ({ Date: date(i.invoiceDate), Invoice: i.invoiceNumber, Party: i.party?.name || 'Cash Sale', Amount: num(i.grandTotal), Paid: num(i.paidAmount), Balance: num(i.grandTotal) - num(i.paidAmount) }));
+      rows = selected.map(i => ({ Date: date(i.invoiceDate), 'Invoice ID': i.id, Invoice: i.invoiceNumber, Party: i.party?.name || 'Cash Sale', Amount: num(i.grandTotal), Paid: num(i.paidAmount), Balance: num(i.grandTotal) - num(i.paidAmount) }));
       note = 'Posted sales in the selected period. Paid and balance reflect current invoice state.';
     } else if (kind === 'sales-staff' || kind === 'daybook-staff') {
       const events = await db.auditEvent.findMany({ where: { organizationId: scope.organizationId, entityType: 'SalesInvoice', entityId: { in: selected.map(i => i.id) }, action: 'sales.posted' }, include: { actor: { select: { name: true } } } });
