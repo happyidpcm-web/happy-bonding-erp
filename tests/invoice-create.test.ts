@@ -1,3 +1,4 @@
+import { validateSplit } from '../server/split-payment.ts';
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -13,7 +14,7 @@ const end = source.indexOf('app.patch("/api/sales/:id/details",', start);
 assert.ok(start >= 0 && end > start);
 const code = stripTypeScriptTypes(source.slice(start, end));
 
-async function save({ couponDiscount = 0, markFullyPaid = false, quantities = [1, 2], available = 10, failAudit = false, existing = false, maximum = 9, sequenceNext = 10, partyId = undefined as string | undefined, validParty = true, committedAfterFailure = false } = {}) {
+async function save({ paymentBreakdown = undefined as Array<{ mode: string; amount: number }> | undefined, couponDiscount = 0, markFullyPaid = false, quantities = [1, 2], available = 10, failAudit = false, existing = false, maximum = 9, sequenceNext = 10, partyId = undefined as string | undefined, validParty = true, committedAfterFailure = false } = {}) {
   let handler: any;
   let response: any;
   let invoiceData: any;
@@ -70,7 +71,7 @@ async function save({ couponDiscount = 0, markFullyPaid = false, quantities = [1
   const dependencies = {
     app: { post: (_path: string, _auth: unknown, fn: any) => { handler = fn; } },
     requirePermission: () => null, requireBranch: () => "test-branch", db, Prisma,
-    invoiceInput, parseInput, nextAvailableSalesNumber, runSalesTransaction,
+    invoiceInput, parseInput, validateSplit, nextAvailableSalesNumber, runSalesTransaction,
     getInvoiceSetting: async () => ({ invoicePrefix: "HB/SL" }),
     financialYear: () => "26-27", round2: (n: number) => Math.round(n * 100) / 100,
     paymentStatus: (paid: number, total: number) => paid <= 0 ? "UNPAID" : paid >= total ? "PAID" : "PARTIALLY_PAID",
@@ -79,7 +80,7 @@ async function save({ couponDiscount = 0, markFullyPaid = false, quantities = [1
   let error: unknown;
   try {
     const res = { status: () => res, json: (data: any) => { response = data; } };
-    await handler({ body: { partyId, idempotencyKey: "test-save-1", invoiceDate: "2026-10-10", placeOfSupply: "33", paidAmount: 150, markFullyPaid, couponDiscount, lines: quantities.map(quantity => ({ variantId: "shirt", quantity, unitPrice: 100, discount: 0 })) }, session: { organizationId: "test-org", userId: "tester" } }, res);
+    await handler({ body: { partyId, idempotencyKey: "test-save-1", invoiceDate: "2026-10-10", placeOfSupply: "33", paidAmount: 150, paymentBreakdown, markFullyPaid, couponDiscount, lines: quantities.map(quantity => ({ variantId: "shirt", quantity, unitPrice: 100, discount: 0 })) }, session: { organizationId: "test-org", userId: "tester" } }, res);
   } catch (e) { error = e; }
   return { response, invoiceData, movements, payments, allocations, stock, stockWrites, bulkWrites, aggregateReads, transactions, sequence, error, overlappedReads };
 }
@@ -195,4 +196,14 @@ test("coupon presets persist and reduce total, receipt and allocation", async ()
     assert.equal(result.payments[0].amount, 300 - couponDiscount);
     assert.equal(result.allocations[0].amount, 300 - couponDiscount);
   }
+});
+
+test('split creation writes separate Cash and UPI receipts and allocations', async () => {
+  const result = await save({ paymentBreakdown: [{ mode: 'Cash', amount: 50 }, { mode: 'UPI', amount: 100 }] });
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.payments.map(p => [p.mode, p.amount]), [['Cash', 50], ['UPI', 100]]);
+  assert.deepEqual(result.allocations.map(p => p.amount), [50, 100]);
+  const invalid = await save({ paymentBreakdown: [{ mode: 'Cash', amount: 300 }] });
+  assert.ok(invalid.error);
+  assert.equal(invalid.stockWrites, 0);
 });

@@ -32,6 +32,7 @@ import { RemindersModule } from "./pages/reminders/RemindersModule";
 import { GroupShirtWorkspace } from "./pages/group-shirts/GroupShirtWorkspace";
 import { ExpensesModule } from "./pages/expenses/ExpensesModule";
 import { CashBank } from "./pages/cash-bank/CashBank";
+import { DailySummary } from "./pages/reports/DailySummary";
 import { Staff, StaffManagementModal } from "./pages/staff/Staff";
 import { Parties, PartyCreateForm, partyPayloadFromForm } from "./pages/parties/Parties";
 import { Items, ItemModal, type ItemFormState } from "./pages/inventory/Items";
@@ -79,6 +80,7 @@ const nav: { section: string; items: { id: Page; label: string; icon: typeof Lay
     { id: "reports", label: "Reports", icon: BarChart3 },
   ]},
   { section: "FINANCE", items: [
+    { id: "daily_summary", label: "Daily Summary", icon: BarChart3 },
     { id: "cash", label: "Cash & Bank", icon: WalletCards },
     { id: "expenses", label: "Store Expenses", icon: Receipt },
     { id: "pos", label: "POS Billing", icon: ShoppingCart },
@@ -541,6 +543,7 @@ export default function App() {
         {page === "debit_note" && <GenericVoucherPage title="Debit Note" subtitle="Issue debit notes to suppliers for price differences or returns." action="+ Create Debit Note" icon={ClipboardList} type="Debit Note" parties={partyRows} products={productRows} invoices={invoiceRows} notify={notify} />}
         {page === "purchase_orders" && <GenericVoucherPage title="Purchase Orders" subtitle="Send POs to vendors & manage upcoming stock shipments." action="+ Create PO" icon={Boxes} type="Purchase Order" parties={partyRows} products={productRows} invoices={invoiceRows} notify={notify} />}
         {page === "expenses" && <ExpensesModule notify={notify} currentBranchId={currentBranchId} />}
+        {page === "daily_summary" && <DailySummary key={currentBranchId} branchId={currentBranchId} />}
 
         {page === "reminders" && <RemindersModule parties={partyRows} invoices={invoiceRows} notify={notify} />}
         {page === "group_shirts" && <GroupShirtWorkspace key={currentBranchId} onBack={() => go("dashboard")} />}
@@ -1104,7 +1107,7 @@ function InvoiceDetailModal({
       setSavingPayment(true);
       const saved = await api.createPaymentIn({
         amount: safeAmount,
-        mode: invoice.paymentMode || "Cash",
+        mode: invoice.paymentMode === "UPI" ? "UPI" : "Cash",
         paidAt: new Date(),
         reference: `Balance payment for ${invoice.number}`,
         partyName: invoice.party,
@@ -2162,6 +2165,8 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
   const itemSuggestionsRef = useDismissibleDropdown(itemSuggestionsOpen, () => setItemSuggestionsOpen(false));
   const [lines,setLines]=useState<InvoiceLineDraft[]>([]);
   const [paid,setPaid]=useState(0);
+  const [splitPayment,setSplitPayment]=useState(false);
+  const [upiPaid,setUpiPaid]=useState(0);
   const [invoiceDate,setInvoiceDate]=useState(() => new Date().toISOString().slice(0,10));
   const [paymentTerms,setPaymentTerms]=useState(setting.paymentTermsDays);
   const [paymentMode,setPaymentMode]=useState<"Cash"|"UPI"|"Card"|"Bank">("Cash");
@@ -2406,7 +2411,7 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
     }
   };
   const createPartyFromInvoice=async(e:React.FormEvent<HTMLFormElement>)=>{e.preventDefault();try{setSaving(true);const saved=await api.createParty(partyPayloadFromForm(new FormData(e.currentTarget)));setParties([...parties,saved]);setSelectedParty(saved);setPartyOpen(false);setPartySearch(`${saved.name} ${saved.phone}`);setPartyModal(false);setNewParty({name:"",phone:"",address:"",gstin:""});notify("Party created and selected");}catch(error){notify(error instanceof Error?error.message:"Party save failed");}finally{setSaving(false);}};
-  const resetInvoiceForm=()=>{invoiceSaveKey.current = null;setLines([]);setPartyOpen(false);setPaid(0);setNotes("");setInvoiceDiscount(0);setCouponDiscount(0);setAdditionalCharges(0);setShowNotes(false);setShowTerms(false);setShowBank(false);setShowQr(false);setNewParty({name:"",phone:"",address:"",gstin:""});setPartySearch("");setSelectedParty(undefined);setMarkPaid(false);setInvoiceDate(new Date().toISOString().slice(0,10));};
+  const resetInvoiceForm=()=>{invoiceSaveKey.current = null;setLines([]);setPartyOpen(false);setPaid(0);setSplitPayment(false);setUpiPaid(0);setNotes("");setInvoiceDiscount(0);setCouponDiscount(0);setAdditionalCharges(0);setShowNotes(false);setShowTerms(false);setShowBank(false);setShowQr(false);setNewParty({name:"",phone:"",address:"",gstin:""});setPartySearch("");setSelectedParty(undefined);setMarkPaid(false);setInvoiceDate(new Date().toISOString().slice(0,10));};
   const saveInvoice=async(keepOpen=false)=>{
     if (invoiceSaveInFlight.current) return;
     if(!lines.length)return notify("Add at least one item");
@@ -2416,7 +2421,9 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
       setSaving(true);
       let partyId=selectedParty?.id ? String(selectedParty.id) : undefined;
       const received=markPaid?total:paid;
-      const payload={partyId,invoiceDate:new Date(invoiceDate),paidAmount:Math.min(received,total),markFullyPaid:markPaid,paymentMode,notes:[notes,showTerms?terms:""].filter(Boolean).join("\n"),invoiceDiscount,couponDiscount,additionalCharges,lines:lines.map(x=>({variantId:String(x.product.id),quantity:x.qty,unitPrice:x.product.sellingPrice,mrp:x.product.mrp,discount:x.discount,taxRate:x.taxRate??x.product.taxRate??0}))};
+      if (received < 0 || received > total || (splitPayment && (upiPaid < 0 || upiPaid > received))) { notify('Cash + UPI must not exceed the bill total. Enter valid amounts.'); return; }
+      const paymentBreakdown = splitPayment ? [{ mode: 'Cash' as const, amount: Math.round((received - upiPaid) * 100) / 100 }, { mode: 'UPI' as const, amount: upiPaid }] : (paymentMode === 'Cash' || paymentMode === 'UPI') && (!editingInvoice || Math.round((editingInvoice.paymentBreakdown || []).reduce((sum, part) => sum + part.amount, 0) * 100) === Math.round((editingInvoice.paidAmount || 0) * 100)) ? [{ mode: paymentMode, amount: received }] : undefined;
+      const payload={partyId,invoiceDate:new Date(invoiceDate),paidAmount:Math.min(received,total),markFullyPaid:markPaid,paymentMode,paymentBreakdown,notes:[notes,showTerms?terms:""].filter(Boolean).join("\n"),invoiceDiscount,couponDiscount,additionalCharges,lines:lines.map(x=>({variantId:String(x.product.id),quantity:x.qty,unitPrice:x.product.sellingPrice,mrp:x.product.mrp,discount:x.discount,taxRate:x.taxRate??x.product.taxRate??0}))};
       if (!editingInvoice) invoiceSaveKey.current ??= crypto.randomUUID();
       const saved=editingInvoice?await api.updateSale(editingInvoice.id,payload):await api.createSale({...payload,idempotencyKey:invoiceSaveKey.current!});
       setRows([saved, ...rows.filter(row => String(row.id) !== String(saved.id))].sort((a, b) => (b.dateISO ?? "").localeCompare(a.dateISO ?? "")));
@@ -2473,7 +2480,7 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
     setLines(copiedLines);
     setSelectedParty(party);
     setPartySearch(party ? `${party.name} ${party.phone}` : inv.party);
-    setPaid(0);
+    setPaid(0);setSplitPayment(false);setUpiPaid(0);
     setInvoiceDiscount(inv.invoiceDiscount ?? 0);
     setCouponDiscount(inv.couponDiscount ?? 0);
     setAdditionalCharges(inv.additionalCharges ?? 0);
@@ -2511,7 +2518,11 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
     setSelectedParty(party);
     setPartySearch(party ? `${party.name} ${party.phone}` : inv.party);
     setPaid(inv.paidAmount ?? 0);
-    setPaymentMode((inv.paymentMode as "Cash"|"UPI"|"Card"|"Bank") || "Cash");
+    const cashPart = (inv.paymentBreakdown || []).filter(p => p.mode === 'Cash').reduce((sum, p) => sum + p.amount, 0);
+    const upiPart = (inv.paymentBreakdown || []).filter(p => p.mode === 'UPI').reduce((sum, p) => sum + p.amount, 0);
+    setSplitPayment(cashPart > 0 && upiPart > 0);
+    setUpiPaid(upiPart);
+    setPaymentMode(inv.paymentMode === "UPI" ? "UPI" : inv.paymentMode === "Card" ? "Card" : inv.paymentMode === "Bank" ? "Bank" : "Cash");
     setInvoiceDiscount(inv.invoiceDiscount ?? 0);
     setCouponDiscount(inv.couponDiscount ?? 0);
     setAdditionalCharges(inv.additionalCharges ?? 0);
@@ -3026,28 +3037,40 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
 
             <div className="ref-fully-paid-row">
               <label className="ref-paid-lbl">
-                Mark as fully paid <input type="checkbox" checked={markPaid} onChange={e => { setMarkPaid(e.target.checked); setPaid(e.target.checked ? total : 0); }} />
+                Mark as fully paid <input type="checkbox" checked={markPaid} onChange={e => { setMarkPaid(e.target.checked); setPaid(e.target.checked ? total : 0); if (!e.target.checked) setUpiPaid(0); }} />
               </label>
             </div>
 
             <div className="ref-calc-row ref-amount-received-row">
-              <span className="ref-lbl">Amount Received</span>
+              <span className="ref-lbl">{splitPayment ? "Cash Received" : "Amount Received"}</span>
               <div className="ref-gray-input-box">
                 <span className="ref-curr">₹</span>
                 <input
                   type="number"
                   className="ref-received-input"
-                  value={(markPaid ? total : paid) || 0}
-                  onChange={e => { setPaid(Number(e.target.value)); setMarkPaid(false); }}
+                  aria-label={splitPayment ? "Cash received" : "Amount received"} min="0" step="0.01"
+                  value={(splitPayment ? Math.round(((markPaid ? total : paid) - upiPaid) * 100) / 100 : (markPaid ? total : paid)) || 0}
+                  onChange={e => { setPaid(Math.round((Number(e.target.value) + (splitPayment ? upiPaid : 0)) * 100) / 100); setMarkPaid(false); }}
                 />
-                <select className="ref-mode-select" value={paymentMode} onChange={e => setPaymentMode(e.target.value as typeof paymentMode)}>
+                <select disabled={splitPayment} aria-label="Payment mode" className="ref-mode-select" value={splitPayment ? "Cash" : paymentMode} onChange={e => setPaymentMode(e.target.value as typeof paymentMode)}>
                   <option value="Cash">Cash ▾</option>
                   <option value="UPI">UPI ▾</option>
-                  <option value="Card">Card ▾</option>
-                  <option value="Bank">Bank ▾</option>
+                  {editingInvoice && (paymentMode === 'Card' || paymentMode === 'Bank') && <option value={paymentMode}>{paymentMode} (existing)</option>}
                 </select>
               </div>
             </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0' }}>
+              <input type="checkbox" checked={splitPayment} onChange={e => {
+                setSplitPayment(e.target.checked);
+                if (e.target.checked) { setUpiPaid(paymentMode === 'UPI' ? (markPaid ? total : paid) : 0); setPaymentMode('Cash'); }
+                else { setUpiPaid(0); setPaymentMode('Cash'); }
+              }} /> Receive in both Cash + UPI
+            </label>
+            {splitPayment && <>
+              <div className="ref-calc-row ref-amount-received-row"><span className="ref-lbl">UPI Received</span><div className="ref-gray-input-box"><span className="ref-curr">&#8377;</span><input type="number" min="0" step="0.01" aria-label="UPI received" className="ref-received-input" value={upiPaid || 0} onChange={e => { const amount = Number(e.target.value); setPaid(Math.round(((markPaid ? total : paid) - upiPaid + amount) * 100) / 100); setUpiPaid(amount); setMarkPaid(false); }} /><span style={{ padding: '0 14px' }}>UPI</span></div></div>
+              <div className="ref-calc-row"><span>Total Received (Cash + UPI)</span><strong>{money(markPaid ? total : paid)}</strong></div>
+            </>}
 
             <div className="ref-calc-row ref-balance-row">
               <strong className="ref-green-lbl">Balance Amount</strong>
@@ -3063,7 +3086,7 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
 
             <div className="ref-actions-row">
               {!editingInvoice && <button type="button" className="secondary" onClick={() => saveInvoice(true)} disabled={saving || !lines.length}>Save & New</button>}
-              <button type="button" className="whatsapp-btn" onClick={() => shareWhatsAppInvoice({ phone: selectedParty?.phone, partyName: selectedParty?.name, number: nextNumber || "HB-INV", amount: total, paidAmount: (markPaid ? total : paid), paymentMode })} disabled={!lines.length}>
+              <button type="button" className="whatsapp-btn" onClick={() => shareWhatsAppInvoice({ phone: selectedParty?.phone, partyName: selectedParty?.name, number: nextNumber || "HB-INV", amount: total, paidAmount: (markPaid ? total : paid), paymentMode: splitPayment ? `Cash ${money((markPaid ? total : paid) - upiPaid)} + UPI ${money(upiPaid)}` : paymentMode })} disabled={!lines.length}>
                 <MessageCircle size={15} /> WhatsApp Share
               </button>
               <button type="button" className="primary" onClick={() => saveInvoice(false)} disabled={saving || !lines.length}>{saving ? "Saving..." : editingInvoice ? "Update Invoice" : "Save Invoice"}</button>

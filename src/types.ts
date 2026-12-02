@@ -1,5 +1,5 @@
 export type Page =
-  | "group_shirts"
+  | "group_shirts" | "daily_summary"
   | "dashboard" | "parties" | "items" | "sales" | "purchases" | "reports" | "cash" | "pos" | "staff" | "settings"
   | "quotation" | "payment_in" | "sales_return" | "credit_note" | "delivery_challan" | "proforma_invoice"
   | "payment_out" | "purchase_return" | "debit_note" | "purchase_orders" | "expenses" | "reminders";
@@ -73,6 +73,7 @@ export interface Invoice {
   amount: number;
   paidAmount?: number;
   paymentMode?: string;
+  paymentBreakdown?: Array<{ mode: string; amount: number }>;
   subtotal?: number;
   discountTotal?: number;
   invoiceDiscount?: number;

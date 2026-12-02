@@ -41,7 +41,7 @@ type SalesRow = {
   notes?: string | null;
   paymentStatus: string;
   status?: string;
-  payments?: Array<{ payment?: { mode?: string | null } | null }>;
+  payments?: Array<{ amount?: string | number; payment?: { mode?: string | null } | null }>;
   lines?: Array<{
     variantId?: string;
     mrp?: string | null;
@@ -318,14 +318,14 @@ export const api = {
     const row = await request<SalesRow>(`/sales/${id}`);
     return saleFromApi(row);
   },
-  async createSale(input: { idempotencyKey?: string; partyId?: string; invoiceDate?: Date; markFullyPaid?: boolean; paidAmount: number; paymentMode: "Cash" | "UPI" | "Card" | "Bank"; notes?: string; invoiceDiscount?: number; couponDiscount?: number; additionalCharges?: number; lines: Array<{ variantId: string; quantity: number; unitPrice: number; discount: number; taxRate?: number }> }): Promise<Invoice> {
-      const row = await request<SalesRow>("/sales", { method: "POST", body: JSON.stringify({ idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(), partyId: input.partyId, invoiceDate: (input.invoiceDate ?? new Date()).toISOString(), placeOfSupply: "33", paidAmount: input.paidAmount, markFullyPaid: input.markFullyPaid, paymentMode: input.paymentMode, notes: input.notes, invoiceDiscount: input.invoiceDiscount ?? 0, couponDiscount: input.couponDiscount ?? 0, additionalCharges: input.additionalCharges ?? 0, lines: input.lines }) }, 60000);
+  async createSale(input: { idempotencyKey?: string; partyId?: string; invoiceDate?: Date; paymentBreakdown?: Array<{ mode: "Cash" | "UPI"; amount: number }>; markFullyPaid?: boolean; paidAmount: number; paymentMode: "Cash" | "UPI" | "Card" | "Bank"; notes?: string; invoiceDiscount?: number; couponDiscount?: number; additionalCharges?: number; lines: Array<{ variantId: string; quantity: number; unitPrice: number; discount: number; taxRate?: number }> }): Promise<Invoice> {
+      const row = await request<SalesRow>("/sales", { method: "POST", body: JSON.stringify({ idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(), partyId: input.partyId, invoiceDate: (input.invoiceDate ?? new Date()).toISOString(), placeOfSupply: "33", paidAmount: input.paidAmount, markFullyPaid: input.markFullyPaid, paymentBreakdown: input.paymentBreakdown, paymentMode: input.paymentMode, notes: input.notes, invoiceDiscount: input.invoiceDiscount ?? 0, couponDiscount: input.couponDiscount ?? 0, additionalCharges: input.additionalCharges ?? 0, lines: input.lines }) }, 60000);
       return saleFromApi(row);
 
   },
-  async updateSale(id: string | number, input: { partyId?: string; invoiceDate?: Date; markFullyPaid?: boolean; paidAmount: number; paymentMode: "Cash" | "UPI" | "Card" | "Bank"; notes?: string; invoiceDiscount?: number; couponDiscount?: number; additionalCharges?: number; lines: Array<{ variantId: string; quantity: number; unitPrice: number; discount: number; taxRate?: number }> }): Promise<Invoice> {
+  async updateSale(id: string | number, input: { partyId?: string; invoiceDate?: Date; paymentBreakdown?: Array<{ mode: "Cash" | "UPI"; amount: number }>; markFullyPaid?: boolean; paidAmount: number; paymentMode: "Cash" | "UPI" | "Card" | "Bank"; notes?: string; invoiceDiscount?: number; couponDiscount?: number; additionalCharges?: number; lines: Array<{ variantId: string; quantity: number; unitPrice: number; discount: number; taxRate?: number }> }): Promise<Invoice> {
       // Allow time for the 30s edit transaction plus authentication and response delivery.
-      const row = await request<SalesRow>(`/sales/${id}?response=invoice`, { method: "PUT", body: JSON.stringify({ idempotencyKey: `edit-${id}-${Date.now()}`, partyId: input.partyId, invoiceDate: (input.invoiceDate ?? new Date()).toISOString(), placeOfSupply: "33", paidAmount: input.paidAmount, markFullyPaid: input.markFullyPaid, paymentMode: input.paymentMode, notes: input.notes, invoiceDiscount: input.invoiceDiscount ?? 0, couponDiscount: input.couponDiscount ?? 0, additionalCharges: input.additionalCharges ?? 0, lines: input.lines }) }, 60000);
+      const row = await request<SalesRow>(`/sales/${id}?response=invoice`, { method: "PUT", body: JSON.stringify({ idempotencyKey: `edit-${id}-${Date.now()}`, partyId: input.partyId, invoiceDate: (input.invoiceDate ?? new Date()).toISOString(), placeOfSupply: "33", paidAmount: input.paidAmount, markFullyPaid: input.markFullyPaid, paymentBreakdown: input.paymentBreakdown, paymentMode: input.paymentMode, notes: input.notes, invoiceDiscount: input.invoiceDiscount ?? 0, couponDiscount: input.couponDiscount ?? 0, additionalCharges: input.additionalCharges ?? 0, lines: input.lines }) }, 60000);
       return saleFromApi(row);
 
   },
@@ -421,7 +421,8 @@ export function saleFromApi(x: SalesRow): Invoice {
     partyGstin: x.party?.gstin ?? "",
     amount: Number(x.grandTotal),
     paidAmount: x.paidAmount == null ? undefined : Number(x.paidAmount),
-    paymentMode: x.payments?.[0]?.payment?.mode ?? "",
+    paymentMode: [...new Set((x.payments || []).filter(p => Number(p.amount) > 0).map(p => p.payment?.mode).filter(Boolean))].join(' + '),
+    paymentBreakdown: (x.payments || []).filter(p => Number(p.amount) > 0).map(p => ({ mode: p.payment?.mode || 'Cash', amount: Number(p.amount) })),
     subtotal: Number(x.subtotal ?? 0),
     discountTotal: Number(x.discountTotal ?? 0),
     invoiceDiscount: Number(x.invoiceDiscount ?? 0),
