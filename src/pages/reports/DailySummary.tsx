@@ -18,6 +18,11 @@ export function DailySummary({ branchId, onOpenInvoice }: { branchId: string; on
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
+    if (selectedView === null || !panelRef.current) return;
+    const id = window.setTimeout(() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    return () => window.clearTimeout(id);
+  }, [selectedView, data]);
+  useEffect(() => {
     let active = true;
     setData(null); setError('');
     Promise.all(['sales-summary', 'cash-bank', 'expense-transactions', 'invoice-collections'].map(kind => api.reportTable(kind, filter, range)))
@@ -39,7 +44,7 @@ export function DailySummary({ branchId, onOpenInvoice }: { branchId: string; on
         ['Other Payments Out', totals.paid, 'Payments excluding store expenses'],
         ['Cash in Hand (Period)', totals.cash, 'Cash received − cash expenses − other cash payments'],
         ['A/C Remaining (Period)', totals.account, 'UPI + Bank + Card, after their expenses and payments'],
-      ].map(([label, amount, hint], index) => <button type="button" className="card daily-summary-stat" key={String(label)} onClick={() => { setSelectedView(index); requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}><span>{label}</span><strong>{money(Number(amount))}</strong><small>{hint}</small></button>)}</div>
+      ].map(([label, amount, hint], index) => <button type="button" className={`card daily-summary-stat${selectedView === index ? ' selected' : ''}`} key={String(label)} aria-pressed={selectedView === index} onClick={() => setSelectedView(index)}><span>{label}</span><strong>{money(Number(amount))}</strong><small>{hint}</small></button>)}</div>
       <article className="card daily-summary-net"><span>Net Remaining</span><strong>{money(totals.balance)}</strong><p>{money(totals.received)} received − {money(totals.expenses)} expenses − {money(totals.paid)} other payments</p><small>Selected-period movement only; opening cash and bank balances are not included. A/C includes UPI, so it is counted only once.</small></article>
       {transactions && selectedView !== null && <section ref={panelRef} className="card daily-summary-table daily-summary-transactions"><div className="card-title"><div><h2>{summaryViews[selectedView]}</h2><p>{transactions.note}</p></div><button type="button" className="secondary" onClick={() => setSelectedView(null)}>Close</button></div>{!transactions.rows.length ? <p className="daily-summary-empty">No transactions for this selection.</p> : <div className="daily-summary-scroll"><table><thead><tr>{transactions.columns.map(c => <th key={c}>{c}</th>)}</tr></thead><tbody>{transactions.rows.map((row, i) => <tr key={i}>{transactions.columns.map(c => <td key={c}>{c === 'Invoice' && row['Invoice ID'] ? <button type="button" className="text-button" disabled={!!openingId} onClick={async () => { setOpeningId(String(row['Invoice ID'])); try { await onOpenInvoice(String(row['Invoice ID'])); } finally { setOpeningId(null); } }}>{openingId === row['Invoice ID'] ? 'Opening...' : row.Invoice}</button> : transactions.moneyColumns.includes(c) ? money(Number(row[c])) : row[c] || '—'}</td>)}</tr>)}</tbody></table></div>}</section>}
       {selectedView === null && <><article className="card daily-summary-table"><div className="card-title"><h2>Payment-wise Breakdown</h2></div><div className="daily-summary-scroll"><table><thead><tr><th>Payment Mode</th><th>Received</th><th>Expenses</th><th>Other Paid</th><th>Remaining</th></tr></thead><tbody>{totals.breakdown.filter(row => row.mode === 'Cash' || row.mode === 'UPI').map(row => <tr key={row.mode}><td>{row.mode}</td><td>{money(row.received)}</td><td>{money(row.expense)}</td><td>{money(row.paid)}</td><td><strong>{money(row.balance)}</strong></td></tr>)}</tbody></table></div></article>
