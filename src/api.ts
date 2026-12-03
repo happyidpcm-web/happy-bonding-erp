@@ -115,6 +115,7 @@ async function request<T>(path: string, options?: RequestInit, timeoutMs = 30000
 
 export const api = {
   groupShirtAmountTransactions: () => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>("/group-shirts/amount-transactions"),
+  addGroupShirtCashEntry: (entry: import("./pages/group-shirts/types").GroupShirtCashInput) => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>("/group-shirts/amount-transactions/entries", { method: "POST", body: JSON.stringify(entry) }),
   setGroupShirtOpeningAmount: (openingAmount: number) => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>("/group-shirts/amount-transactions/opening", { method: "PUT", body: JSON.stringify({ openingAmount }) }),
   updateGroupShirtCostStatus: (id: string, input: Pick<import("./pages/group-shirts/types").GroupShirtInput, "fabricPaymentStatus" | "vestiPaymentStatus" | "stitchingPaymentStatus">) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}/cost-status`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteGroupShirtOrder: (id: string) => request<{ success: boolean }>(`/group-shirts/${encodeURIComponent(id)}`, { method: "DELETE" }),
