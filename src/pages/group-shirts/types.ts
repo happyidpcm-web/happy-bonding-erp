@@ -10,7 +10,8 @@ export type GroupShirtInput = {
   photo: string; advance: number; lines: ShirtLine[];
   fabricPaymentStatus?: ProductionPaymentStatus; vestiPaymentStatus?: ProductionPaymentStatus; stitchingPaymentStatus?: StitchingPaymentStatus;
 };
-export type GroupShirtOrder = GroupShirtInput & { id: string; createdAt: string; status: string };
+export type GroupShirtOrder = GroupShirtInput & { id: string; createdAt: string; status: string; readyToDeliverAt?: string | null; deliveredAt?: string | null };
+export const orderDateTime = (value?: string | null) => value ? new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }) : "Not recorded";
 export const productionPaymentStatuses = ["PENDING", "PURCHASED", "PAID"] as const;
 export type ProductionPaymentStatus = typeof productionPaymentStatuses[number];
 export const stitchingPaymentStatuses = ["PENDING", "PAID"] as const;
@@ -22,7 +23,10 @@ export type GroupShirtAmountTransaction = {
   fabricPurchase: number; vestiPurchase: number; stitching: number;
   productionCost: number; orderSubtotal: number; shirtProfit: number;
 };
+export type GroupShirtCashInput = { type: "INWARD" | "EXPENSE"; amount: number; date: string; description: string };
+export type GroupShirtCashEntry = GroupShirtCashInput & { id: string; createdAt: string };
 export type GroupShirtAmountSummary = {
+  amountInward: number; otherExpenses: number; cashEntries: GroupShirtCashEntry[];
   openingAmount: number; availableAmount: number; fabricPurchase: number; vestiPurchase: number;
   stitching: number; productionCost: number; shirtProfit: number;
   transactions: GroupShirtAmountTransaction[];
@@ -67,7 +71,7 @@ export function paidProductionAmounts(order: GroupShirtInput) {
 }
 
 /** Branch-level totals for the Group Shirt Amount Transactions screen. */
-export function groupShirtAmountTotals(orders: GroupShirtInput[], openingAmount: number): Omit<GroupShirtAmountSummary, "transactions"> {
+export function groupShirtAmountTotals(orders: GroupShirtInput[], openingAmount: number, entries: GroupShirtCashInput[] = []): Omit<GroupShirtAmountSummary, "transactions" | "cashEntries"> {
   const round = (n: number) => Math.round((n + Number.EPSILON * Math.max(1, Math.abs(n))) * 100) / 100;
   const totals = orders.reduce((result, order) => {
     const costs = paidProductionAmounts(order);
@@ -79,18 +83,40 @@ export function groupShirtAmountTotals(orders: GroupShirtInput[], openingAmount:
       shirtProfit: result.shirtProfit + productionAmounts(order).profit,
     };
   }, { fabricPurchase: 0, vestiPurchase: 0, stitching: 0, productionCost: 0, shirtProfit: 0 });
+  const amountInward = round(entries.filter(entry => entry.type === "INWARD").reduce((sum, entry) => sum + entry.amount, 0));
+  const otherExpenses = round(entries.filter(entry => entry.type === "EXPENSE").reduce((sum, entry) => sum + entry.amount, 0));
   return {
+    amountInward, otherExpenses,
     fabricPurchase: round(totals.fabricPurchase),
     vestiPurchase: round(totals.vestiPurchase),
     stitching: round(totals.stitching),
     productionCost: round(totals.productionCost),
     shirtProfit: round(totals.shirtProfit),
     openingAmount: round(openingAmount),
-    availableAmount: round(openingAmount - totals.productionCost),
+    availableAmount: round(openingAmount + amountInward - totals.productionCost - otherExpenses),
   };
 }
 
 export const orderStatuses = ["PROCESSING", "COMPLETED", "DELIVERED"] as const;
 export type GroupShirtStatus = typeof orderStatuses[number];
 export const normalizedStatus = (status: string): GroupShirtStatus => status === "COMPLETED" || status === "DELIVERED" ? status : "PROCESSING";
-export const statusLabel = (status: string) => ({ PROCESSING: "Processing", COMPLETED: "Completed", DELIVERED: "Delivered" })[normalizedStatus(status)];
+export const statusLabel = (status: string) => ({ PROCESSING: "Processing", COMPLETED: "Ready to Delivered", DELIVERED: "Delivered" })[normalizedStatus(status)];
+
+/** Outstanding commitments across all orders, independent of list filters. */
+export function outstandingProductionAmounts(orders: GroupShirtInput[]) {
+  const totals = { fabricPurchased: 0, fabricPaid: 0, vestiPurchased: 0, vestiPaid: 0, stitchingPaid: 0, fabricToPurchase: 0, fabricToPay: 0, vestiToPurchase: 0, vestiToPay: 0, stitchingToPay: 0 };
+  for (const order of orders) {
+    const cost = productionAmounts(order);
+    if (order.fabricPaymentStatus === 'PURCHASED' || order.fabricPaymentStatus === 'PAID') totals.fabricPurchased += cost.fabricPurchase;
+    if (order.fabricPaymentStatus === 'PAID') totals.fabricPaid += cost.fabricPurchase;
+    if (order.vestiPaymentStatus === 'PURCHASED' || order.vestiPaymentStatus === 'PAID') totals.vestiPurchased += cost.vestiPurchase;
+    if (order.vestiPaymentStatus === 'PAID') totals.vestiPaid += cost.vestiPurchase;
+    if (order.stitchingPaymentStatus === 'PAID') totals.stitchingPaid += cost.stitching;
+    if (!order.fabricPaymentStatus || order.fabricPaymentStatus === 'PENDING') totals.fabricToPurchase += cost.fabricPurchase;
+    if (order.fabricPaymentStatus === 'PURCHASED') totals.fabricToPay += cost.fabricPurchase;
+    if (!order.vestiPaymentStatus || order.vestiPaymentStatus === 'PENDING') totals.vestiToPurchase += cost.vestiPurchase;
+    if (order.vestiPaymentStatus === 'PURCHASED') totals.vestiToPay += cost.vestiPurchase;
+    if (order.stitchingPaymentStatus !== 'PAID') totals.stitchingToPay += cost.stitching;
+  }
+  return Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, Math.round((value + Number.EPSILON) * 100) / 100])) as typeof totals;
+}

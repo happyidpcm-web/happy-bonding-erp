@@ -38,16 +38,25 @@ export const groupShirtCostStatusInput = z.object({
   stitchingPaymentStatus: z.enum(stitchingPaymentStatuses),
 }).strict();
 const groupShirtOpeningInput = z.object({ openingAmount: z.number().min(0).max(100000000) }).strict();
+export const groupShirtCashInput = z.object({
+  type: z.enum(["INWARD", "EXPENSE"]),
+  amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001, "Use at most two decimal places."),
+  date: z.iso.date(),
+  description: z.string().trim().min(1).max(500),
+}).strict();
 export const groupShirtsRouter = Router();
 
 async function amountSummary(organizationId: string, branchId: string): Promise<GroupShirtAmountSummary> {
-  const [opening, orders] = await Promise.all([
+  const [opening, orders, entries] = await Promise.all([
     db.groupShirtAmountOpening.findUnique({ where: { organizationId_branchId: { organizationId, branchId } } }),
     db.groupShirtOrder.findMany({ where: { organizationId, branchId }, orderBy: { createdAt: "desc" } }),
+    db.groupShirtCashEntry.findMany({ where: { organizationId, branchId }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }),
   ]);
-  const totals = groupShirtAmountTotals(orders as unknown as GroupShirtInput[], opening?.openingAmount ?? 0);
+  const cashEntries = entries.map(entry => ({ ...entry, type: entry.type as "INWARD" | "EXPENSE", createdAt: entry.createdAt.toISOString() }));
+  const totals = groupShirtAmountTotals(orders as unknown as GroupShirtInput[], opening?.openingAmount ?? 0, cashEntries);
   return {
     ...totals,
+    cashEntries,
     transactions: orders.map(order => {
       const input = order as unknown as GroupShirtInput;
       const costs = paidProductionAmounts(input);
@@ -77,6 +86,14 @@ groupShirtsRouter.put("/amount-transactions/opening", requirePermission("sales.w
   res.json(await amountSummary(req.session!.organizationId, branchId));
 });
 
+groupShirtsRouter.post("/amount-transactions/entries", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const parsed = groupShirtCashInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  await db.groupShirtCashEntry.create({ data: { ...parsed.data, organizationId: req.session!.organizationId, branchId } });
+  res.status(201).json(await amountSummary(req.session!.organizationId, branchId));
+});
+
 groupShirtsRouter.patch("/:id/cost-status", requirePermission("sales.write"), async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
   const parsed = groupShirtCostStatusInput.safeParse(req.body);
@@ -90,11 +107,18 @@ groupShirtsRouter.patch("/:id/cost-status", requirePermission("sales.write"), as
 groupShirtsRouter.patch("/:id/status", requirePermission("sales.write"), async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
   const parsed = groupShirtStatusInput.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "Choose Processing, Completed or Delivered." });
+  if (!parsed.success) return res.status(400).json({ error: "Choose Processing, Ready to Delivered or Delivered." });
   const where = { id: String(req.params.id), organizationId: req.session!.organizationId, branchId };
   const existing = await db.groupShirtOrder.findFirst({ where });
   if (!existing) return res.status(404).json({ error: "Order not found" });
-  res.json(await db.groupShirtOrder.update({ where, data: parsed.data }));
+  const status = parsed.data.status;
+  // A repeated request must not replace the time of the actual transition.
+  await db.groupShirtOrder.updateMany({ where: { ...where, status: { not: status } }, data: {
+    status,
+    ...(status === "COMPLETED" ? { readyToDeliverAt: new Date() } : {}),
+    ...(status === "DELIVERED" ? { deliveredAt: new Date() } : {}),
+  } });
+  res.json(await db.groupShirtOrder.findFirst({ where }));
 });
 const legacyEditInput = z.object({
   ...groupShirtInput.shape,

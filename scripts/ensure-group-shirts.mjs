@@ -10,6 +10,8 @@ const migrations = [
   '202611240001_group_shirt_vesti_purchase',
   '202611250001_group_shirt_amount_opening',
   '202611250002_group_shirt_cost_payment_status',
+  '202612030001_group_shirt_cash_entries',
+  '202612030002_group_shirt_status_times',
 ];
 const prisma = new PrismaClient();
 try {

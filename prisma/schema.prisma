@@ -63,6 +63,7 @@ model Organization {
   auditEvents AuditEvent[]
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
+  groupShirtCashEntries GroupShirtCashEntry[]
   staffAttendances StaffAttendance[]
   attendanceStaff AttendanceStaff[]
   attendanceEntries AttendanceEntry[]
@@ -85,6 +86,7 @@ model Branch {
   allowNegativeStock Boolean         @default(false)
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
+  groupShirtCashEntries GroupShirtCashEntry[]
   staffAttendances StaffAttendance[]
   attendanceStaff AttendanceStaff[]
   attendanceEntries AttendanceEntry[]
@@ -521,6 +523,8 @@ model GroupShirtOrder {
   advance Float @default(0)
   lines Json
   status String @default("CONFIRMED")
+  readyToDeliverAt DateTime?
+  deliveredAt DateTime?
   createdAt DateTime @default(now())
   @@index([organizationId, branchId, createdAt])
 }
@@ -597,4 +601,18 @@ model AttendanceEntry {
   @@unique([organizationId, branchId, staffId, attendanceDate])
   @@index([organizationId, branchId, attendanceDate])
   @@index([staffId, attendanceDate])
+}
+
+model GroupShirtCashEntry {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  type String
+  amount Float
+  date String
+  description String
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  @@index([organizationId, branchId, date])
 }
