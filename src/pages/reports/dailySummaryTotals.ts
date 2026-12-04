@@ -13,9 +13,10 @@ export function summarizeDaily(sales: Row[], payments: Row[], expenses: Row[], c
     return { mode, received, paid, expense, balance: Math.round((received - paid - expense) * 100) / 100 };
   });
   const salesTotal = sum(sales, 'Amount');
-  const invoiceReceived = sum(collections, 'Received');
-  // The Total Received card follows invoice collections, so unallocated receipts
-  // do not inflate paid sales. Cash and account balances still use all receipts.
+  const periodInvoiceIds = new Set(sales.map(row => String(row['Invoice ID'] || '')));
+  const invoiceReceived = sum(collections.filter(row => periodInvoiceIds.has(String(row['Invoice ID'] || ''))), 'Received');
+  // Count collections in this period only when they belong to invoices dated
+  // in this period. Collections for older invoices remain in cash/account totals.
   return { sales: salesTotal, expenses: sum(expenses, 'Amount'), breakdown,
     received: invoiceReceived, paid: sum(breakdown, 'paid'), balance: Math.round((salesTotal - invoiceReceived) * 100) / 100,
     cash: breakdown.find(row => row.mode === 'Cash')!.balance,

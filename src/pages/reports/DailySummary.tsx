@@ -39,7 +39,7 @@ export function DailySummary({ branchId, onOpenInvoice }: { branchId: string; on
       <p className="daily-summary-period">{filter === 'All' ? 'All recorded dates' : `${data.sales.from} to ${data.sales.to}`} · {data.sales.rows.length} bills</p>
       <div className="daily-summary-cards">{[
         ['Total Sales', totals.sales, 'Posted bills in this period'],
-        ['Total Received', totals.received, 'Actual collections, including older bill payments'],
+        ['Total Received', totals.received, 'Selected-period payments for bills dated in this period'],
         ['Total Expenses', totals.expenses, 'Saved store expenses'],
         ['Other Payments Out', totals.paid, 'Payments excluding store expenses'],
         ['Cash in Hand (Period)', totals.cash, 'Cash received − cash expenses − other cash payments'],
