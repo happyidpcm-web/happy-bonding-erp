@@ -5,18 +5,19 @@ export function summarizeDaily(sales: Row[], payments: Row[], expenses: Row[], c
   const sum = (rows: Row[], key: string) => Math.round(rows.reduce((total, row) => total + Number(row[key] || 0), 0) * 100) / 100;
   // Expenses also create OUT payments. Use the expense records once, including edits/deletions.
   const otherPayments = payments.filter(row => !String(row.Reference || '').startsWith('Expense: '));
+  const periodInvoiceIds = new Set(sales.map(row => String(row['Invoice ID'] || '')));
+  const periodCollections = collections.filter(row => periodInvoiceIds.has(String(row['Invoice ID'] || '')));
   const breakdown = modes.map(mode => {
     const receipts = otherPayments.filter(row => row.Mode === mode);
-    const received = sum(receipts, 'Received');
+    const received = sum(periodCollections.filter(row => row.Mode === mode), 'Received');
     const paid = sum(receipts, 'Paid');
     const expense = sum(expenses.filter(row => row.Mode === mode), 'Amount');
     return { mode, received, paid, expense, balance: Math.round((received - paid - expense) * 100) / 100 };
   });
   const salesTotal = sum(sales, 'Amount');
-  const periodInvoiceIds = new Set(sales.map(row => String(row['Invoice ID'] || '')));
-  const invoiceReceived = sum(collections.filter(row => periodInvoiceIds.has(String(row['Invoice ID'] || ''))), 'Received');
-  // Count collections in this period only when they belong to invoices dated
-  // in this period. Collections for older invoices remain in cash/account totals.
+  const invoiceReceived = sum(periodCollections, 'Received');
+  // Count collections only when both the collection and invoice dates are in
+  // this period, keeping each receipt in its recorded payment mode.
   return { sales: salesTotal, expenses: sum(expenses, 'Amount'), breakdown,
     received: invoiceReceived, paid: sum(breakdown, 'paid'), balance: Math.round((salesTotal - invoiceReceived) * 100) / 100,
     cash: breakdown.find(row => row.mode === 'Cash')!.balance,
