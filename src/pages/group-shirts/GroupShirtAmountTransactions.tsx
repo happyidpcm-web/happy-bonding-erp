@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, IndianRupee, Landmark, ReceiptText, Scissors, Shirt, WalletCards } from "lucide-react";
+import { ArrowLeft, IndianRupee, Landmark, MoreVertical, Pencil, ReceiptText, Scissors, Shirt, Trash2, WalletCards } from "lucide-react";
+import { useDismissibleDropdown } from "../../hooks/useDismissibleDropdown";
 import { api } from "../../api";
 import { money } from "../../data";
-import type { GroupShirtAmountSummary } from "./types";
+import type { GroupShirtAmountSummary, GroupShirtCashEntry } from "./types";
 import "./group-shirts.css";
 
 const emptySummary: GroupShirtAmountSummary = {
@@ -10,6 +11,28 @@ const emptySummary: GroupShirtAmountSummary = {
   openingAmount: 0, availableAmount: 0, fabricPurchase: 0, vestiPurchase: 0,
   stitching: 0, productionCost: 0, shirtProfit: 0, transactions: [],
 };
+
+function CashEntryActions({ entry, busy, onEdit, onDelete }: { entry: GroupShirtCashEntry; busy: boolean; onEdit: (entry: GroupShirtCashEntry) => void; onDelete: (entry: GroupShirtCashEntry) => void }) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [open]);
+  const ref = useDismissibleDropdown(open, () => setOpen(false));
+  return <div className="gs-actions" ref={ref}>
+    <button type="button" disabled={busy} aria-label={`Actions for ${entry.description}`} aria-expanded={open} onClick={event => {
+      const rect = event.currentTarget.getBoundingClientRect(); const height = 110;
+      setPosition({ left: Math.max(8, Math.min(rect.right - 160, window.innerWidth - 168)), top: Math.max(8, rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : rect.top - height - 4) }); setOpen(!open);
+    }}><MoreVertical size={20} /></button>
+    {open && <div className="gs-action-menu" style={{ position: "fixed", top: position.top, left: position.left, right: "auto", width: 160, boxSizing: "border-box", zIndex: 1000 }}>
+      <button type="button" onClick={() => { setOpen(false); onEdit(entry); }}><Pencil size={16} /> Edit</button>
+      <button type="button" style={{ color: "#c31332" }} onClick={() => { setOpen(false); onDelete(entry); }}><Trash2 size={16} /> Delete</button>
+    </div>}
+  </div>;
+}
 
 export function GroupShirtAmountTransactions({ onBack, onViewOrder }: { onBack: () => void; onViewOrder: (id: string) => void }) {
   const [summary, setSummary] = useState<GroupShirtAmountSummary>(emptySummary);
@@ -23,6 +46,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder }: { onBack: 
   const [entryDate, setEntryDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
   const [description, setDescription] = useState("");
   const [savingEntry, setSavingEntry] = useState(false);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
 
   async function saveEntry(event: React.FormEvent) {
     event.preventDefault();
@@ -33,10 +57,27 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder }: { onBack: 
     }
     setSavingEntry(true); setError(""); setMessage("");
     try {
-      setSummary(await api.addGroupShirtCashEntry({ type: entryType, amount, date: entryDate, description: description.trim() }));
-      setEntryAmount(""); setDescription("");
-      setMessage(entryType === "INWARD" ? "Amount inward saved and added to available amount." : "Other expense saved and deducted from available amount.");
+      const payload = { type: entryType, amount, date: entryDate, description: description.trim() };
+      setSummary(editingEntryId ? await api.updateGroupShirtCashEntry(editingEntryId, payload) : await api.addGroupShirtCashEntry(payload));
+      setEntryAmount(""); setDescription(""); setEditingEntryId(null);
+      setMessage(editingEntryId ? "Transaction updated and totals recalculated." : entryType === "INWARD" ? "Amount inward saved and added to available amount." : "Other expense saved and deducted from available amount.");
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to save entry."); }
+    finally { setSavingEntry(false); }
+  }
+
+  function editEntry(entry: GroupShirtCashEntry) {
+    setEditingEntryId(entry.id); setEntryType(entry.type); setEntryAmount(String(entry.amount)); setEntryDate(entry.date); setDescription(entry.description); setError(""); setMessage("");
+    document.querySelector(".gs-cash-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function deleteEntry(entry: GroupShirtCashEntry) {
+    if (!window.confirm(`Delete this ${entry.type === "INWARD" ? "inward amount" : "other expense"} transaction (${money(entry.amount)} — ${entry.description})? This will permanently remove it and recalculate the totals.`)) return;
+    setSavingEntry(true); setError(""); setMessage("");
+    try {
+      setSummary(await api.deleteGroupShirtCashEntry(entry.id));
+      if (editingEntryId === entry.id) { setEditingEntryId(null); setEntryAmount(""); setDescription(""); }
+      setMessage("Transaction deleted and totals recalculated.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to delete transaction."); }
     finally { setSavingEntry(false); }
   }
 
@@ -100,13 +141,14 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder }: { onBack: 
             <label>Date<input type="date" required value={entryDate} onChange={event => setEntryDate(event.target.value)} /></label>
             <label>Amount (₹)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label>
             <label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Additional funds from owner" : "e.g. Packing, travel or other expenses"} value={description} onChange={event => setDescription(event.target.value)} /></label>
-            <button className="primary" type="submit">{savingEntry ? "Saving…" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
+            <button className="primary" type="submit">{savingEntry ? "Saving…" : editingEntryId ? "Update transaction" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
+            {editingEntryId && <button type="button" disabled={savingEntry} onClick={() => { setEditingEntryId(null); setEntryAmount(""); setDescription(""); }}>Cancel edit</button>}
           </div>
           <p className="gs-cash-help">{entryType === "INWARD" ? "This amount will be added to the available amount." : "This amount will be deducted from the available amount. Enter only expenses not already included in production costs."}</p>
         </fieldset>
       </form>
-      <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Description</th><th className="gs-number">Amount</th></tr></thead>
-        <tbody>{loading ? <tr><td colSpan={4} className="gs-empty-row">Loading entries…</td></tr> : summary.cashEntries.length === 0 ? <tr><td colSpan={4} className="gs-empty-row">No inward or other expense entries yet.</td></tr> : summary.cashEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Other expense"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td></tr>)}</tbody>
+      <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Description</th><th className="gs-number">Amount</th><th aria-label="Actions"></th></tr></thead>
+        <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : summary.cashEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No inward or other expense entries yet.</td></tr> : summary.cashEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Other expense"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td><td><CashEntryActions entry={entry} busy={savingEntry} onEdit={editEntry} onDelete={entry => void deleteEntry(entry)} /></td></tr>)}</tbody>
       </table></div>
     </section>
 

@@ -94,6 +94,25 @@ groupShirtsRouter.post("/amount-transactions/entries", requirePermission("sales.
   res.status(201).json(await amountSummary(req.session!.organizationId, branchId));
 });
 
+groupShirtsRouter.put("/amount-transactions/entries/:id", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const parsed = groupShirtCashInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const result = await db.groupShirtCashEntry.updateMany({
+    where: { id: String(req.params.id), organizationId: req.session!.organizationId, branchId },
+    data: parsed.data,
+  });
+  if (!result.count) return res.status(404).json({ error: "Transaction not found" });
+  res.json(await amountSummary(req.session!.organizationId, branchId));
+});
+
+groupShirtsRouter.delete("/amount-transactions/entries/:id", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const result = await db.groupShirtCashEntry.deleteMany({ where: { id: String(req.params.id), organizationId: req.session!.organizationId, branchId } });
+  if (!result.count) return res.status(404).json({ error: "Transaction not found" });
+  res.json(await amountSummary(req.session!.organizationId, branchId));
+});
+
 groupShirtsRouter.patch("/:id/cost-status", requirePermission("sales.write"), async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
   const parsed = groupShirtCostStatusInput.safeParse(req.body);
