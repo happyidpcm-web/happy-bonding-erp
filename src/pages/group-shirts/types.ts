@@ -83,7 +83,7 @@ export function groupShirtAmountTotals(orders: GroupShirtInput[], openingAmount:
       shirtProfit: result.shirtProfit + productionAmounts(order).profit,
     };
   }, { fabricPurchase: 0, vestiPurchase: 0, stitching: 0, productionCost: 0, shirtProfit: 0 });
-  const amountInward = round(entries.filter(entry => entry.type === "INWARD").reduce((sum, entry) => sum + entry.amount, 0));
+  const amountInward = round(openingAmount + entries.filter(entry => entry.type === "INWARD").reduce((sum, entry) => sum + entry.amount, 0));
   const otherExpenses = round(entries.filter(entry => entry.type === "EXPENSE").reduce((sum, entry) => sum + entry.amount, 0));
   return {
     amountInward, otherExpenses,
@@ -93,7 +93,7 @@ export function groupShirtAmountTotals(orders: GroupShirtInput[], openingAmount:
     productionCost: round(totals.productionCost),
     shirtProfit: round(totals.shirtProfit),
     openingAmount: round(openingAmount),
-    availableAmount: round(openingAmount + amountInward - totals.productionCost - otherExpenses),
+    availableAmount: round(amountInward - totals.productionCost - otherExpenses),
   };
 }
 

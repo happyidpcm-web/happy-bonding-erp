@@ -86,7 +86,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder }: { onBack: 
     <section className="gs-amount-summary" aria-label="Amount summary">
       {cards.map(([label, amount, Icon, tone]) => <article key={label} className={`gs-amount-card gs-amount-${tone}`}><Icon size={19} /><span>{label}</span><strong>{money(amount)}</strong></article>)}
     </section>
-    <p className="gs-amount-note">Available amount = opening amount + amount inward − paid fabric, vesti and stitching costs − other expenses. Shirt profit is sales subtotal minus production cost.</p>
+    <p className="gs-amount-note">Amount inward includes the opening amount and inward entries. Available amount = amount inward − paid fabric, vesti and stitching costs − other expenses. Shirt profit is sales subtotal minus production cost.</p>
 
     <section className="gs-cash-section" aria-label="Amount inward and other expenses">
       <div className="gs-list-toolbar"><div><h2>Amount inward &amp; other expenses</h2></div></div>
