@@ -21,7 +21,6 @@ import { EditableInvoiceNumber } from "./components/EditableInvoiceNumber";
 import { DiscountInput } from "./components/DiscountInput";
 import type { Branch, Expense, Invoice, InvoiceLineItem, InvoiceSetting, OwnerBranchSummary, Page, Party, Product, StaffUser } from "./types";
 import * as XLSX from "xlsx";
-import happyBondingLogo from "./assets/happy-bonding-logo-white.png";
 import { BillOfSupplyTemplate } from "./components/BillOfSupplyTemplate";
 import { downloadInvoicePdf } from "./utils/pdf";
 import { InvoicePdfShare } from "./components/InvoicePdfShare";
@@ -77,12 +76,12 @@ const nav: { section: string; items: { id: Page; label: string; icon: typeof Lay
     { id: "items", label: "Items & Inventory", icon: Boxes },
     { id: "sales", label: "Sales", icon: ReceiptIndianRupee },
     { id: "group_shirts", label: "Group Shirts", icon: UsersRound },
+    { id: "hb_account_transactions", label: "HB Account Transactions", icon: WalletCards },
     { id: "purchases", label: "Purchases", icon: ShoppingBag },
     { id: "reports", label: "Reports", icon: BarChart3 },
   ]},
   { section: "FINANCE", items: [
     { id: "daily_summary", label: "Daily Summary", icon: BarChart3 },
-    { id: "hb_account_transactions", label: "HB Account Transactions", icon: WalletCards },
     { id: "upi_expenses", label: "UPI Expenses", icon: Receipt },
     { id: "cash", label: "Cash & Bank", icon: WalletCards },
     { id: "expenses", label: "Store Expenses", icon: Receipt },
@@ -96,6 +95,7 @@ const nav: { section: string; items: { id: Page; label: string; icon: typeof Lay
 ];
 
 export const defaultSignatureUrl = ownerSignatureUrl;
+const happyBondingLogo = "/happy-bonding-logo.png?v=2";
 
 export const defaultInvoiceSetting: InvoiceSetting = { invoicePrefix: "HB/SL", paymentTermsDays: 30, terms: "NO REFUND ONCE SOLD. EXCHANGE ONLY AS PER STORE POLICY.", bankName: "", accountName: "", accountNumber: "", ifsc: "", upiId: "", qrText: "", signatureText: "Authorized signatory for Happy Bonding Men's Wear", signatureUrl: "" };
 
