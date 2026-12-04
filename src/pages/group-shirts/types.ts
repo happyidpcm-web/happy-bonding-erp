@@ -10,7 +10,7 @@ export type GroupShirtInput = {
   photo: string; advance: number; lines: ShirtLine[];
   fabricPaymentStatus?: ProductionPaymentStatus; vestiPaymentStatus?: ProductionPaymentStatus; stitchingPaymentStatus?: StitchingPaymentStatus;
 };
-export type GroupShirtOrder = GroupShirtInput & { id: string; createdAt: string; status: string; readyToDeliverAt?: string | null; deliveredAt?: string | null };
+export type GroupShirtOrder = GroupShirtInput & { id: string; createdAt: string; status: string; fabricPaidAt?: string | null; vestiPurchasedAt?: string | null; stitchingPaidAt?: string | null; readyToDeliverAt?: string | null; deliveredAt?: string | null };
 export const orderDateTime = (value?: string | null) => value ? new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }) : "Not recorded";
 export const productionPaymentStatuses = ["PENDING", "PURCHASED", "PAID"] as const;
 export type ProductionPaymentStatus = typeof productionPaymentStatuses[number];

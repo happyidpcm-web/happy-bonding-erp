@@ -101,7 +101,20 @@ groupShirtsRouter.patch("/:id/cost-status", requirePermission("sales.write"), as
   const where = { id: String(req.params.id), organizationId: req.session!.organizationId, branchId };
   const existing = await db.groupShirtOrder.findFirst({ where });
   if (!existing) return res.status(404).json({ error: "Order not found" });
-  res.json(await db.groupShirtOrder.update({ where, data: parsed.data }));
+  const now = new Date();
+  const data = {
+    ...parsed.data,
+    fabricPaidAt: parsed.data.fabricPaymentStatus === "PAID"
+      ? existing.fabricPaymentStatus === "PAID" ? existing.fabricPaidAt : now
+      : null,
+    vestiPurchasedAt: parsed.data.vestiPaymentStatus === "PENDING"
+      ? null
+      : existing.vestiPaymentStatus === "PENDING" ? now : existing.vestiPurchasedAt,
+    stitchingPaidAt: parsed.data.stitchingPaymentStatus === "PAID"
+      ? existing.stitchingPaymentStatus === "PAID" ? existing.stitchingPaidAt : now
+      : null,
+  };
+  res.json(await db.groupShirtOrder.update({ where, data }));
 });
 
 groupShirtsRouter.patch("/:id/status", requirePermission("sales.write"), async (req, res) => {
@@ -146,7 +159,17 @@ groupShirtsRouter.post("/", requirePermission("sales.write"), async (req, res) =
   const branchId = requireBranch(req, res); if (!branchId) return;
   const parsed = groupShirtInput.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  const order = await db.groupShirtOrder.create({ data: { ...parsed.data, status: "PROCESSING", organizationId: req.session!.organizationId, branchId } });
+  const now = new Date();
+  const order = await db.groupShirtOrder.create({ data: {
+    ...parsed.data,
+    status: "PROCESSING",
+    createdAt: now,
+    fabricPaidAt: parsed.data.fabricPaymentStatus === "PAID" ? now : null,
+    vestiPurchasedAt: parsed.data.vestiPaymentStatus === "PENDING" ? null : now,
+    stitchingPaidAt: parsed.data.stitchingPaymentStatus === "PAID" ? now : null,
+    organizationId: req.session!.organizationId,
+    branchId,
+  } });
   res.status(201).json(order);
 });
 

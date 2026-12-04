@@ -501,6 +501,9 @@ model GroupShirtOrder {
   fabricPaymentStatus String @default("PENDING")
   vestiPaymentStatus String @default("PENDING")
   stitchingPaymentStatus String @default("PENDING")
+  fabricPaidAt DateTime?
+  vestiPurchasedAt DateTime?
+  stitchingPaidAt DateTime?
   shirtRate Float?
   discount Float @default(0)
   vestiQuantity Int @default(0)

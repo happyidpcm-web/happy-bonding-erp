@@ -165,7 +165,14 @@ export function GroupShirts({ onBack, openOrderId, onInitialOrderOpened }: { onB
         <div className={`gs-status-control gs-status-control-${currentStatus.toLowerCase()}`}><StatusPicker label="Order status" value={currentStatus} disabled={saving || readonly || mode === 'create'} options={orderStatuses.map(value => ({value, label: statusLabel(value)}))} onChange={value => void changeStatus(value as GroupShirtStatus)} /></div>
       </div>
     </div>}
-    {mode !== "list" && activeOrder && <section className="gs-order-times" aria-label="Order dates and times (IST)">{[["Order created", activeOrder.createdAt], ["Ready to Delivered", activeOrder.readyToDeliverAt], ["Delivered", activeOrder.deliveredAt]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{orderDateTime(value)}</strong><small>IST</small></div>)}</section>}
+    {mode !== "list" && activeOrder && <section className="gs-order-times" aria-label="Order dates and times (IST)">{([
+      ["Order created", activeOrder.createdAt],
+      ["Fabric paid", activeOrder.fabricPaidAt],
+      ["Vesti purchased", activeOrder.vestiPurchasedAt],
+      ["Stitching paid", activeOrder.stitchingPaidAt],
+      ["Ready to Delivered", activeOrder.readyToDeliverAt],
+      ["Delivered", activeOrder.deliveredAt],
+    ] as const).map(([label, value]) => <div key={label}><span>{label}</span><strong>{orderDateTime(value)}</strong><small>IST</small></div>)}</section>}
     {error && <div className="gs-error" role="alert">{error}{mode === "list" && <button onClick={() => void load()}>Retry</button>}</div>}
     {message && <p role="status">{message}</p>}
     {mode === "list" ? <>
