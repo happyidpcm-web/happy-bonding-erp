@@ -88,17 +88,11 @@ export function GroupShirts({ onBack, openOrderId, onInitialOrderOpened }: { onB
     if (saving || mode === "view") return;
     if (mode === "create") { setDraft(row => ({ ...row, [field]: value })); return; }
     if (!activeOrder) return;
-    const next = {
-      fabricPaymentStatus: activeOrder.fabricPaymentStatus || "PENDING",
-      vestiPaymentStatus: activeOrder.vestiPaymentStatus || "PENDING",
-      stitchingPaymentStatus: activeOrder.stitchingPaymentStatus || "PENDING",
-      [field]: value,
-    };
     setSaving(true); setError(""); setMessage("");
     try {
-      const updated = await api.updateGroupShirtCostStatus(editingId, next);
+      const updated = await api.updateGroupShirtCostStatus(editingId, { field, value } as Parameters<typeof api.updateGroupShirtCostStatus>[1]);
       setOrders(rows => rows.map(row => row.id === updated.id ? updated : row));
-      setDraft(row => ({ ...row, ...next }));
+      setDraft(row => ({ ...row, [field]: value }));
       setMessage("Production payment status updated.");
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to update production payment status"); }
     finally { setSaving(false); }

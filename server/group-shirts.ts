@@ -32,11 +32,11 @@ export const groupShirtInput = z.object({
   .refine(v => v.advance <= orderAmounts(v).total, "Advance cannot exceed order total");
 
 export const groupShirtStatusInput = z.object({ status: z.enum(orderStatuses) }).strict();
-export const groupShirtCostStatusInput = z.object({
-  fabricPaymentStatus: z.enum(productionPaymentStatuses),
-  vestiPaymentStatus: z.enum(productionPaymentStatuses),
-  stitchingPaymentStatus: z.enum(stitchingPaymentStatuses),
-}).strict();
+export const groupShirtCostStatusInput = z.discriminatedUnion("field", [
+  z.object({ field: z.literal("fabricPaymentStatus"), value: z.enum(productionPaymentStatuses) }).strict(),
+  z.object({ field: z.literal("vestiPaymentStatus"), value: z.enum(productionPaymentStatuses) }).strict(),
+  z.object({ field: z.literal("stitchingPaymentStatus"), value: z.enum(stitchingPaymentStatuses) }).strict(),
+]);
 const groupShirtOpeningInput = z.object({ openingAmount: z.number().min(0).max(100000000) }).strict();
 export const groupShirtCashInput = z.object({
   type: z.enum(["INWARD", "EXPENSE"]),
@@ -102,18 +102,12 @@ groupShirtsRouter.patch("/:id/cost-status", requirePermission("sales.write"), as
   const existing = await db.groupShirtOrder.findFirst({ where });
   if (!existing) return res.status(404).json({ error: "Order not found" });
   const now = new Date();
-  const data = {
-    ...parsed.data,
-    fabricPaidAt: parsed.data.fabricPaymentStatus === "PAID"
-      ? existing.fabricPaymentStatus === "PAID" ? existing.fabricPaidAt : now
-      : null,
-    vestiPurchasedAt: parsed.data.vestiPaymentStatus === "PENDING"
-      ? null
-      : existing.vestiPaymentStatus === "PENDING" ? now : existing.vestiPurchasedAt,
-    stitchingPaidAt: parsed.data.stitchingPaymentStatus === "PAID"
-      ? existing.stitchingPaymentStatus === "PAID" ? existing.stitchingPaidAt : now
-      : null,
-  };
+  const { field, value } = parsed.data;
+  const data = field === "fabricPaymentStatus"
+    ? { fabricPaymentStatus: value, fabricPaidAt: value === "PAID" ? existing.fabricPaidAt ?? now : null }
+    : field === "vestiPaymentStatus"
+      ? { vestiPaymentStatus: value, vestiPurchasedAt: value === "PENDING" ? null : existing.vestiPurchasedAt ?? now }
+      : { stitchingPaymentStatus: value, stitchingPaidAt: value === "PAID" ? existing.stitchingPaidAt ?? now : null };
   res.json(await db.groupShirtOrder.update({ where, data }));
 });
 
