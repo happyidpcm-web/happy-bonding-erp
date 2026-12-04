@@ -12,10 +12,12 @@ export function summarizeDaily(sales: Row[], payments: Row[], expenses: Row[], c
     const expense = sum(expenses.filter(row => row.Mode === mode), 'Amount');
     return { mode, received, paid, expense, balance: Math.round((received - paid - expense) * 100) / 100 };
   });
+  const salesTotal = sum(sales, 'Amount');
+  const invoiceReceived = sum(collections, 'Received');
   // The Total Received card follows invoice collections, so unallocated receipts
   // do not inflate paid sales. Cash and account balances still use all receipts.
-  return { sales: sum(sales, 'Amount'), expenses: sum(expenses, 'Amount'), breakdown,
-    received: sum(collections, 'Received'), paid: sum(breakdown, 'paid'), balance: sum(breakdown, 'balance'),
+  return { sales: salesTotal, expenses: sum(expenses, 'Amount'), breakdown,
+    received: invoiceReceived, paid: sum(breakdown, 'paid'), balance: Math.round((salesTotal - invoiceReceived) * 100) / 100,
     cash: breakdown.find(row => row.mode === 'Cash')!.balance,
     account: sum(breakdown.filter(row => ['UPI', 'Card', 'Bank'].includes(row.mode)), 'balance') };
 }
