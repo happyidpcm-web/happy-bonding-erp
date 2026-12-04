@@ -28,17 +28,17 @@ reportTablesRouter.get('/:kind', async (req, res) => {
     return [...grouped.values()];
   };
   if (kind === 'invoice-collections') {
-    const records = await db.payment.findMany({
-      where: { ...scope, direction: 'IN', paidAt: bounds.timestampWhere },
-      include: { allocations: { where: { salesInvoice: { ...scope, status: 'POSTED' } }, include: { salesInvoice: { include: { party: true } } } } },
-      orderBy: { paidAt: 'desc' },
+    const records = await db.salesInvoice.findMany({
+      where: { ...scope, status: 'POSTED', invoiceDate: bounds.where },
+      include: { party: true, payments: { include: { payment: true } } },
+      orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     });
     columns = ['Date', 'Invoice', 'Party', 'Amount', 'Mode', 'Received']; moneyColumns = ['Amount', 'Received'];
-    rows = records.filter(p => !p.reference?.startsWith('Expense: ') && matchesReportTime(storeCalendarDate(p.paidAt), p.paidAt, q)).flatMap(p => p.allocations.filter(a => num(a.amount) > 0).map(a => ({
-      Date: date(a.salesInvoice.invoiceDate), 'Invoice ID': a.salesInvoice.id, Invoice: a.salesInvoice.invoiceNumber,
-      Party: a.salesInvoice.party?.name || 'Cash Sale', Amount: num(a.salesInvoice.grandTotal), Mode: p.mode, Received: num(a.amount),
+    rows = records.filter(i => matchesReportTime(i.invoiceDate, i.createdAt, q)).flatMap(i => i.payments.filter(a => a.payment.direction === 'IN' && num(a.amount) > 0).map(a => ({
+      Date: date(i.invoiceDate), 'Invoice ID': i.id, Invoice: i.invoiceNumber,
+      Party: i.party?.name || 'Cash Sale', Amount: num(i.grandTotal), Mode: a.payment.mode, Received: num(a.amount),
     })));
-    note = 'Invoices with collections in the selected period, including payments against older bills.';
+    note = 'Payments allocated to invoices dated in the selected period; payment dates may differ.';
   } else if (kind === 'coupon-report') {
     const invoices = await db.salesInvoice.findMany({ where: { ...scope, status: 'POSTED', couponDiscount: { gt: 0 }, invoiceDate: bounds.where }, include: { party: true }, orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }] });
     columns = ['Date', 'Invoice', 'Customer', 'Phone', 'Coupon Discount', 'Invoice Amount'];

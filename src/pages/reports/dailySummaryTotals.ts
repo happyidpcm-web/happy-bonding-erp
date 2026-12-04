@@ -16,8 +16,7 @@ export function summarizeDaily(sales: Row[], payments: Row[], expenses: Row[], c
   });
   const salesTotal = sum(sales, 'Amount');
   const invoiceReceived = sum(periodCollections, 'Received');
-  // Count collections only when both the collection and invoice dates are in
-  // this period, keeping each receipt in its recorded payment mode.
+  // Assign allocated receipts to the invoice date, keeping each in its recorded mode.
   return { sales: salesTotal, expenses: sum(expenses, 'Amount'), breakdown,
     received: invoiceReceived, paid: sum(breakdown, 'paid'), balance: Math.round((salesTotal - invoiceReceived) * 100) / 100,
     cash: breakdown.find(row => row.mode === 'Cash')!.balance,

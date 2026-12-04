@@ -9,7 +9,7 @@ export function dailySummaryTransactions(view: number, sales: Row[], payments: R
     const grouped = new Map<string, Row>();
     for (const row of selected) { const id = String(row['Invoice ID']); const previous = grouped.get(id); if (!previous) grouped.set(id, { ...row }); else { previous.Received = Math.round((Number(previous.Received) + Number(row.Received)) * 100) / 100; previous.Mode = [...new Set([...String(previous.Mode).split(' + '), String(row.Mode)])].join(' + '); } }
     const rows = [...grouped.values()].sort((a, b) => String(b.Date).localeCompare(String(a.Date)));
-    return { rows, columns: ['Date', 'Invoice', 'Party', 'Amount', 'Mode', 'Received'], moneyColumns: ['Amount', 'Received'], total: sum(rows, 'Received'), note: 'Payments received in this period for invoices dated in this period.' };
+    return { rows, columns: ['Date', 'Invoice', 'Party', 'Amount', 'Mode', 'Received'], moneyColumns: ['Amount', 'Received'], total: sum(rows, 'Received'), note: 'Payments allocated to invoices dated in this period; payment dates may differ.' };
   }
   if (view === 2) return { rows: expenses, columns: ['Date', 'Category', 'Paid To', 'Mode', 'Notes', 'Amount'], moneyColumns: ['Amount'], total: sum(expenses, 'Amount'), note: 'Store expenses dated within the selected period.' };
   if (view === 6) { const rows = expenses.filter(r => r.Mode === 'UPI'); return { rows, columns: ['Date', 'Category', 'Paid To', 'Mode', 'Notes', 'Amount'], moneyColumns: ['Amount'], total: sum(rows, 'Amount'), note: 'UPI expenses in the selected period.' }; }
