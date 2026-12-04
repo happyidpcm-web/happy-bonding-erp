@@ -30,7 +30,7 @@ export function DailySummary({ branchId, onOpenInvoice }: { branchId: string; on
       .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load summary'); });
     return () => { active = false; };
   }, [filter, range, branchId, refresh]);
-  const totals = data && summarizeDaily(data.sales.rows, data.payments.rows, data.expenses.rows);
+  const totals = data && summarizeDaily(data.sales.rows, data.payments.rows, data.expenses.rows, data.collections.rows);
   const transactions = data && selectedView !== null ? dailySummaryTransactions(selectedView, data.sales.rows, data.payments.rows, data.expenses.rows, data.collections.rows) : null;
   return <div className="daily-summary">
     <div className="page-heading"><div><h1>Daily Summary</h1><p>Sales, collections, expenses and money remaining for your selected period.</p></div></div>
