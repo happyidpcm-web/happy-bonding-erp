@@ -1,5 +1,5 @@
 type Row = Record<string, string | number>;
-export const summaryViews = ['Sales Invoices', 'Received Sales Invoices', 'Store Expenses', 'Other Payments Out', 'Cash Sales Invoices', 'A/C Sales Invoices', 'UPI Expenses'] as const;
+export const summaryViews = ['Sales Invoices', 'Received Sales Invoices', 'Store Expenses', 'Other Payments Out', 'Cash Sales Invoices', 'A/C Sales Invoices'] as const;
 export function dailySummaryTransactions(view: number, sales: Row[], payments: Row[], expenses: Row[], collections: Row[] = []) {
   const sum = (rows: Row[], key: string) => Math.round(rows.reduce((n, r) => n + Number(r[key] || 0), 0) * 100) / 100;
   if (view === 0) return { rows: sales, columns: ['Date', 'Invoice', 'Party', 'Paid', 'Balance', 'Amount'], moneyColumns: ['Amount', 'Paid', 'Balance'], total: sum(sales, 'Amount'), note: 'Sales invoices dated within the selected period.' };
@@ -12,7 +12,6 @@ export function dailySummaryTransactions(view: number, sales: Row[], payments: R
     return { rows, columns: ['Date', 'Invoice', 'Party', 'Amount', 'Mode', 'Received'], moneyColumns: ['Amount', 'Received'], total: sum(rows, 'Received'), note: 'Payments allocated to invoices dated in this period; payment dates may differ.' };
   }
   if (view === 2) return { rows: expenses, columns: ['Date', 'Category', 'Paid To', 'Mode', 'Notes', 'Amount'], moneyColumns: ['Amount'], total: sum(expenses, 'Amount'), note: 'Store expenses dated within the selected period.' };
-  if (view === 6) { const rows = expenses.filter(r => r.Mode === 'UPI'); return { rows, columns: ['Date', 'Category', 'Paid To', 'Mode', 'Notes', 'Amount'], moneyColumns: ['Amount'], total: sum(rows, 'Amount'), note: 'UPI expenses in the selected period.' }; }
   const receipts = payments.filter(r => !String(r.Reference || '').startsWith('Expense: '));
   const outgoing: Row[] = receipts.filter(r => Number(r.Paid) > 0).map(r => ({ Date: r.Date, Type: 'Other payment', Reference: r.Reference || 'Payment out', Mode: r.Mode, Amount: Number(r.Paid) }));
   if (view === 3) return { rows: outgoing, columns: ['Date', 'Type', 'Reference', 'Mode', 'Amount'], moneyColumns: ['Amount'], total: sum(outgoing, 'Amount'), note: 'Payments out excluding store expenses.' };

@@ -29,7 +29,7 @@ function ExpenseActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: ()
   </div>;
 }
 
-export function ExpensesModule({ notify, currentBranchId, upiOnly = false }: { notify: (msg: string) => void; currentBranchId?: string; upiOnly?: boolean }) {
+export function ExpensesModule({ notify, currentBranchId }: { notify: (msg: string) => void; currentBranchId?: string }) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -63,7 +63,7 @@ export function ExpensesModule({ notify, currentBranchId, upiOnly = false }: { n
     setEditingId(expense?.id ?? null);
     setCategory(expense?.category ?? "Shop Rent");
     setAmount(expense ? String(expense.amount) : "");
-    setPaymentMode(upiOnly ? "UPI" : expense?.paymentMode ?? "Cash");
+    setPaymentMode(expense?.paymentMode ?? "Cash");
     setPaidTo(expense?.paidTo ?? "");
     setNotes(expense?.notes ?? "");
     setExpenseDate((expense?.expenseDate ?? new Date().toISOString()).split("T")[0]);
@@ -114,7 +114,7 @@ export function ExpensesModule({ notify, currentBranchId, upiOnly = false }: { n
   const categories = ["Shop Rent", "Electricity", "Tea/Refreshments", "Staff Advance", "Freight", "Shop Maintenance", "Printing & Stationery", "Other"];
   const range = expenseDateRange(period, fromDate, toDate);
   const invalidRange = !!(range.from && range.to && range.from > range.to);
-  const filtered = filterExpenses(expenses, categoryFilter, paidToFilter, range).filter(expense => !upiOnly || expense.paymentMode === "UPI");
+  const filtered = filterExpenses(expenses, categoryFilter, paidToFilter, range);
   const filteredTotal = filtered.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   const recipientNames = [...new Set(expenses.map(expense => expense.paidTo?.trim()).filter((name): name is string => !!name))].sort();
 
@@ -127,11 +127,11 @@ export function ExpensesModule({ notify, currentBranchId, upiOnly = false }: { n
     <div style={{ padding: "0 4px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0, color: "#0f172a" }}>{upiOnly ? "UPI Expenses" : "Store Expenses"}</h1>
-          <small style={{ color: "#64748b" }}>{upiOnly ? "Record what you spend from money received through UPI." : "Track daily shop expenditures (Rent, Electricity, Tea, Staff Advance, Freight)"}</small>
+          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0, color: "#0f172a" }}>Store Expenses</h1>
+          <small style={{ color: "#64748b" }}>Track daily shop expenditures (Rent, Electricity, Tea, Staff Advance, Freight)</small>
         </div>
         <button className="primary-purple-btn" style={{ background: "#4f46e5", color: "#fff", border: "none", borderRadius: 8, padding: "10px 20px", font: "600 13px Manrope", cursor: "pointer" }} onClick={() => openForm()}>
-          {upiOnly ? "+ Add UPI Expense" : "+ Add Store Expense"}
+          + Add Store Expense
         </button>
       </div>
 
@@ -211,7 +211,7 @@ export function ExpensesModule({ notify, currentBranchId, upiOnly = false }: { n
       </div>
 
       {modalOpen && (
-        <Modal title={editingId ? `Edit ${upiOnly ? "UPI" : "Store"} Expense` : `Record ${upiOnly ? "UPI" : "Store"} Expense`} onClose={() => { if (!saving) setModalOpen(false); }}>
+        <Modal title={editingId ? "Edit Store Expense" : "Record Store Expense"} onClose={() => { if (!saving) setModalOpen(false); }}>
           <form onSubmit={handleCreate} style={{ padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <label>Expense Category
@@ -226,8 +226,8 @@ export function ExpensesModule({ notify, currentBranchId, upiOnly = false }: { n
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <label>Payment Mode
-                <select value={paymentMode} disabled={upiOnly} onChange={e => setPaymentMode(e.target.value)} style={{ width: "100%", padding: 8, borderRadius: 6, border: "1px solid #cbd5e1", marginTop: 4 }}>
-                  {upiOnly ? <option value="UPI">UPI</option> : <><option value="Cash">Cash</option><option value="Bank Account">Bank Account</option><option value="UPI">UPI</option></>}
+                <select value={paymentMode} onChange={e => setPaymentMode(e.target.value)} style={{ width: "100%", padding: 8, borderRadius: 6, border: "1px solid #cbd5e1", marginTop: 4 }}>
+                  <option value="Cash">Cash</option><option value="Bank Account">Bank Account</option><option value="UPI">UPI</option>
                 </select>
               </label>
               <label>Expense Date

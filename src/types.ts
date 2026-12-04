@@ -2,7 +2,7 @@ export type Page =
   | "group_shirts" | "daily_summary" | "hb_account_transactions"
   | "dashboard" | "parties" | "items" | "sales" | "purchases" | "reports" | "cash" | "pos" | "staff" | "settings"
   | "quotation" | "payment_in" | "sales_return" | "credit_note" | "delivery_challan" | "proforma_invoice"
-  | "payment_out" | "purchase_return" | "debit_note" | "purchase_orders" | "expenses" | "upi_expenses" | "reminders";
+  | "payment_out" | "purchase_return" | "debit_note" | "purchase_orders" | "expenses" | "reminders";
 
 export interface VoucherRecord {
   id: string;
