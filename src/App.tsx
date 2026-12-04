@@ -30,6 +30,7 @@ import { ThermalReceiptTemplate } from "./components/ThermalReceiptTemplate";
 import { BarcodeGeneratorModal } from "./components/BarcodeGeneratorModal";
 import { RemindersModule } from "./pages/reminders/RemindersModule";
 import { GroupShirtWorkspace } from "./pages/group-shirts/GroupShirtWorkspace";
+import { HBAccountTransactions } from "./pages/hb-account/HBAccountTransactions";
 import { ExpensesModule } from "./pages/expenses/ExpensesModule";
 import { CashBank } from "./pages/cash-bank/CashBank";
 import { DailySummary } from "./pages/reports/DailySummary";
@@ -81,6 +82,7 @@ const nav: { section: string; items: { id: Page; label: string; icon: typeof Lay
   ]},
   { section: "FINANCE", items: [
     { id: "daily_summary", label: "Daily Summary", icon: BarChart3 },
+    { id: "hb_account_transactions", label: "HB Account Transactions", icon: WalletCards },
     { id: "upi_expenses", label: "UPI Expenses", icon: Receipt },
     { id: "cash", label: "Cash & Bank", icon: WalletCards },
     { id: "expenses", label: "Store Expenses", icon: Receipt },
@@ -546,6 +548,7 @@ export default function App() {
         {page === "expenses" && <ExpensesModule notify={notify} currentBranchId={currentBranchId} />}
         {page === "upi_expenses" && <ExpensesModule notify={notify} currentBranchId={currentBranchId} upiOnly />}
         {page === "daily_summary" && <DailySummary key={currentBranchId} branchId={currentBranchId} onOpenInvoice={async id => { const invoice = await api.sale(id); setActiveInvoiceModal(invoice); }} />}
+        {page === "hb_account_transactions" && <HBAccountTransactions key={currentBranchId} />}
 
         {page === "reminders" && <RemindersModule parties={partyRows} invoices={invoiceRows} notify={notify} />}
         {page === "group_shirts" && <GroupShirtWorkspace key={currentBranchId} onBack={() => go("dashboard")} />}

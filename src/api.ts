@@ -114,6 +114,11 @@ async function request<T>(path: string, options?: RequestInit, timeoutMs = 30000
 }
 
 export const api = {
+  hbAccountSummary: () => request<import("./pages/hb-account/types").HBAccountSummary>("/hb-account-transactions"),
+  setHBAccountOpeningAmount: (openingAmount: number) => request<import("./pages/hb-account/types").HBAccountSummary>("/hb-account-transactions/opening", { method: "PUT", body: JSON.stringify({ openingAmount }) }),
+  addHBAccountEntry: (entry: import("./pages/hb-account/types").HBAccountEntryInput) => request<import("./pages/hb-account/types").HBAccountSummary>("/hb-account-transactions/entries", { method: "POST", body: JSON.stringify(entry) }),
+  updateHBAccountEntry: (id: string, entry: import("./pages/hb-account/types").HBAccountEntryInput) => request<import("./pages/hb-account/types").HBAccountSummary>(`/hb-account-transactions/entries/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(entry) }),
+  deleteHBAccountEntry: (id: string) => request<import("./pages/hb-account/types").HBAccountSummary>(`/hb-account-transactions/entries/${encodeURIComponent(id)}`, { method: "DELETE" }),
   groupShirtAmountTransactions: () => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>("/group-shirts/amount-transactions"),
   addGroupShirtCashEntry: (entry: import("./pages/group-shirts/types").GroupShirtCashInput) => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>("/group-shirts/amount-transactions/entries", { method: "POST", body: JSON.stringify(entry) }),
   updateGroupShirtCashEntry: (id: string, entry: import("./pages/group-shirts/types").GroupShirtCashInput) => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>(`/group-shirts/amount-transactions/entries/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(entry) }),

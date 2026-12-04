@@ -1,0 +1,119 @@
+import { useEffect, useState } from "react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, IndianRupee, Landmark, MoreVertical, Pencil, ReceiptText, Trash2, WalletCards } from "lucide-react";
+import { useDismissibleDropdown } from "../../hooks/useDismissibleDropdown";
+import { api } from "../../api";
+import { money } from "../../data";
+import type { HBAccountEntry, HBAccountSummary } from "./types";
+import "./hb-account.css";
+
+const emptySummary: HBAccountSummary = { openingAmount: 0, inwardAmount: 0, expenses: 0, availableAmount: 0, entries: [] };
+
+function EntryActions({ entry, busy, onEdit, onDelete }: { entry: HBAccountEntry; busy: boolean; onEdit: (entry: HBAccountEntry) => void; onDelete: (entry: HBAccountEntry) => void }) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [open]);
+  const ref = useDismissibleDropdown(open, () => setOpen(false));
+  return <div className="gs-actions" ref={ref}>
+    <button type="button" disabled={busy} aria-label={`Actions for ${entry.description}`} aria-expanded={open} onClick={event => {
+      const rect = event.currentTarget.getBoundingClientRect(); const height = 110;
+      setPosition({ left: Math.max(8, Math.min(rect.right - 160, window.innerWidth - 168)), top: Math.max(8, rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : rect.top - height - 4) }); setOpen(!open);
+    }}><MoreVertical size={20} /></button>
+    {open && <div className="gs-action-menu" style={{ position: "fixed", top: position.top, left: position.left, right: "auto", width: 160, boxSizing: "border-box", zIndex: 1000 }}>
+      <button type="button" onClick={() => { setOpen(false); onEdit(entry); }}><Pencil size={16} /> Edit</button>
+      <button type="button" style={{ color: "#c31332" }} onClick={() => { setOpen(false); onDelete(entry); }}><Trash2 size={16} /> Delete</button>
+    </div>}
+  </div>;
+}
+
+export function HBAccountTransactions() {
+  const [summary, setSummary] = useState(emptySummary);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savingEntry, setSavingEntry] = useState(false);
+  const [openingAmount, setOpeningAmount] = useState("0");
+  const [entryType, setEntryType] = useState<"INWARD" | "EXPENSE">("INWARD");
+  const [entryAmount, setEntryAmount] = useState("");
+  const [entryDate, setEntryDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
+  const [description, setDescription] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [activeCard, setActiveCard] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try { const result = await api.hbAccountSummary(); setSummary(result); setOpeningAmount(String(result.openingAmount)); }
+    catch (err) { setError(err instanceof Error ? err.message : "Unable to load HB account transactions."); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void load(); }, []);
+
+  async function saveOpening() {
+    const amount = Number(openingAmount);
+    if (!Number.isFinite(amount) || amount < 0 || amount > 100000000) { setError("Enter a valid opening amount between 0 and 10 crore."); return; }
+    setSaving(true); setError(""); setMessage("");
+    try { const result = await api.setHBAccountOpeningAmount(amount); setSummary(result); setOpeningAmount(String(result.openingAmount)); setMessage("Opening amount saved and available amount recalculated."); }
+    catch (err) { setError(err instanceof Error ? err.message : "Unable to save opening amount."); }
+    finally { setSaving(false); }
+  }
+
+  async function saveEntry(event: React.FormEvent) {
+    event.preventDefault();
+    if (savingEntry) return;
+    const amount = Number(entryAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !entryDate || !description.trim()) { setError("Enter a valid positive amount, date and description."); return; }
+    setSavingEntry(true); setError(""); setMessage("");
+    try {
+      const input = { type: entryType, amount, date: entryDate, description: description.trim() };
+      const result = editingId ? await api.updateHBAccountEntry(editingId, input) : await api.addHBAccountEntry(input);
+      setSummary(result); setEditingId(null); setEntryAmount(""); setDescription("");
+      setMessage(editingId ? "Transaction updated and totals recalculated." : entryType === "INWARD" ? "Amount inward saved and added to available amount." : "Expense saved and deducted from available amount.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to save transaction."); }
+    finally { setSavingEntry(false); }
+  }
+
+  function editEntry(entry: HBAccountEntry) {
+    setEditingId(entry.id); setEntryType(entry.type); setEntryAmount(String(entry.amount)); setEntryDate(entry.date); setDescription(entry.description); setError(""); setMessage("");
+    document.querySelector(".hb-account-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function deleteEntry(entry: HBAccountEntry) {
+    if (!window.confirm(`Delete this ${entry.type === "INWARD" ? "inward" : "expense"} transaction (${money(entry.amount)} — ${entry.description}) permanently? Available amount will be recalculated.`)) return;
+    setSavingEntry(true); setError(""); setMessage("");
+    try {
+      setSummary(await api.deleteHBAccountEntry(entry.id));
+      if (editingId === entry.id) { setEditingId(null); setEntryAmount(""); setDescription(""); }
+      setMessage("Transaction deleted and totals recalculated.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to delete transaction."); }
+    finally { setSavingEntry(false); }
+  }
+
+  const cards = [
+    ["Opening amount", summary.openingAmount, Landmark, "expense"],
+    ["Amount inward", summary.inwardAmount, ArrowDownLeft, "profit"],
+    ["Expenses", summary.expenses, ArrowUpRight, "expense"],
+    ["Available amount", summary.availableAmount, WalletCards, summary.availableAmount < 0 ? "loss" : "available"],
+  ] as const;
+  const visibleEntries = summary.entries.filter(entry => !activeCard || activeCard === "Available amount" || activeCard === (entry.type === "INWARD" ? "Amount inward" : "Expenses"));
+  const showOpening = summary.openingAmount > 0 && (!activeCard || activeCard === "Opening amount" || activeCard === "Available amount");
+  const visibleCount = visibleEntries.length + (showOpening ? 1 : 0);
+
+  return <section className="group-shirts gs-amount-page hb-account-page">
+    <header className="gs-header"><div className="gs-heading-content"><span className="gs-heading-icon"><Landmark size={23} /></span><div><h1>HB Account Transactions</h1><p>Manage opening balance, money received and expenses for this branch.</p></div></div></header>
+    {error && <div className="gs-error" role="alert">{error}</div>}{message && <div className="gs-success" role="status">{message}</div>}
+    <section className="gs-opening-card" aria-label="Opening amount"><div><span>Opening amount</span><small>Starting HB account balance for this branch.</small></div><label><span className="sr-only">Opening amount</span><input type="number" min="0" max="100000000" step="0.01" value={openingAmount} disabled={loading || saving || savingEntry} onChange={event => setOpeningAmount(event.target.value)} /></label><button type="button" className="primary" disabled={loading || saving || savingEntry} onClick={() => void saveOpening()}>{saving ? "Saving…" : "Save opening amount"}</button></section>
+    <section className="gs-amount-summary" aria-label="HB account summary">{cards.map(([label, amount, Icon, tone]) => <button type="button" key={label} className={`gs-amount-card gs-amount-${tone}`} aria-pressed={activeCard === label} onClick={() => { setActiveCard(label); window.requestAnimationFrame(() => document.getElementById("hb-account-details")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}><Icon size={19} /><span>{label}</span><strong>{money(amount)}</strong></button>)}</section>
+    <p className="gs-amount-note">Available amount = opening amount + inward transactions − expenses. Each amount is counted once.</p>
+    <section className="gs-cash-section" id="hb-account-details" aria-label="HB account transactions"><div className="gs-list-toolbar"><div><h2>{activeCard ? `${activeCard} details` : "HB account transactions"}</h2><span>{visibleCount} {visibleCount === 1 ? "entry" : "entries"}</span></div>{activeCard && <button type="button" onClick={() => setActiveCard(null)}>Show all transactions</button>}</div>
+      <form className="gs-cash-form hb-account-form" onSubmit={event => void saveEntry(event)}><fieldset disabled={loading || saving || savingEntry}><div className="gs-cash-kind" role="group" aria-label="Transaction type"><button type="button" aria-pressed={entryType === "INWARD"} onClick={() => setEntryType("INWARD")}>+ Amount inward</button><button type="button" aria-pressed={entryType === "EXPENSE"} onClick={() => setEntryType("EXPENSE")}>− Expense</button></div><div className="gs-cash-fields"><label>Date<input type="date" required value={entryDate} onChange={event => setEntryDate(event.target.value)} /></label><label>Amount (₹)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label><label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Cash received, owner funds" : "e.g. Rent, transport or other expense"} value={description} onChange={event => setDescription(event.target.value)} /></label><button className="primary" type="submit">{savingEntry ? "Saving…" : editingId ? "Update transaction" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>{editingId && <button type="button" disabled={savingEntry} onClick={() => { setEditingId(null); setEntryAmount(""); setDescription(""); }}>Cancel edit</button>}</div><p className="gs-cash-help">{entryType === "INWARD" ? "This receipt will be added to the available amount." : "This expense will be deducted from the available amount."}</p></fieldset></form>
+      <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Description</th><th className="gs-number">Amount</th><th aria-label="Actions"></th></tr></thead><tbody>
+        {loading ? <tr><td colSpan={5} className="gs-empty-row">Loading transactions…</td></tr> : visibleCount === 0 ? <tr><td colSpan={5} className="gs-empty-row">{activeCard ? `No ${activeCard.toLowerCase()} transactions yet.` : "No HB account transactions yet."}</td></tr> : <>{showOpening && <tr><td>—</td><td>Opening amount</td><td>Starting HB account balance</td><td className="gs-number gs-profit-text">+{money(summary.openingAmount)}</td><td>—</td></tr>}{visibleEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Expense"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td><td><EntryActions entry={entry} busy={savingEntry} onEdit={editEntry} onDelete={item => void deleteEntry(item)} /></td></tr>)}</>}
+      </tbody></table></div>
+    </section>
+  </section>;
+}

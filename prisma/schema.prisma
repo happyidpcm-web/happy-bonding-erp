@@ -64,6 +64,8 @@ model Organization {
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
   groupShirtCashEntries GroupShirtCashEntry[]
+  hbAccountOpenings HBAccountOpening[]
+  hbAccountEntries HBAccountEntry[]
   staffAttendances StaffAttendance[]
   attendanceStaff AttendanceStaff[]
   attendanceEntries AttendanceEntry[]
@@ -87,6 +89,8 @@ model Branch {
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
   groupShirtCashEntries GroupShirtCashEntry[]
+  hbAccountOpenings HBAccountOpening[]
+  hbAccountEntries HBAccountEntry[]
   staffAttendances StaffAttendance[]
   attendanceStaff AttendanceStaff[]
   attendanceEntries AttendanceEntry[]
@@ -607,6 +611,33 @@ model AttendanceEntry {
 }
 
 model GroupShirtCashEntry {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  type String
+  amount Float
+  date String
+  description String
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  @@index([organizationId, branchId, date])
+}
+
+model HBAccountOpening {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  openingAmount Float @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  @@unique([organizationId, branchId])
+  @@index([organizationId, branchId])
+}
+
+model HBAccountEntry {
   id String @id @default(cuid())
   organizationId String
   branchId String
