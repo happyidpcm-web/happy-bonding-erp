@@ -12,7 +12,7 @@ export function DailySummary({ branchId, onOpenInvoice }: { branchId: string; on
   const [selectedView, setSelectedView] = useState<number | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [filter, setFilter] = useState('Yesterday');
+  const [filter, setFilter] = useState('Today');
   const [range, setRange] = useState<CustomDateRange>({ from: '', to: '' });
   const [data, setData] = useState<{ sales: Report; payments: Report; expenses: Report; collections: Report } | null>(null);
   const [error, setError] = useState('');
