@@ -233,3 +233,13 @@
 .group-shirts .gs-production-ledger .gs-row-actions button{padding:5px 8px;white-space:nowrap}
 .group-shirts .gs-production-ledger .gs-payment-history-item{line-height:1.5}
 @media(max-width:700px){.group-shirts .gs-order-payments .gs-table,.group-shirts .gs-production-ledger .gs-table{min-width:860px}.group-shirts .gs-order-payments .gs-table th,.group-shirts .gs-order-payments .gs-table td,.group-shirts .gs-production-ledger .gs-table th,.group-shirts .gs-production-ledger .gs-table td{padding:10px 11px}}
+.group-shirts .gs-orders-table{table-layout:fixed;min-width:1320px}
+.group-shirts .gs-orders-table .gs-col-event{width:175px}.group-shirts .gs-orders-table .gs-col-customer{width:145px}.group-shirts .gs-orders-table .gs-col-phone{width:140px}.group-shirts .gs-orders-table .gs-col-shirts{width:100px}.group-shirts .gs-orders-table .gs-col-vesti{width:95px}.group-shirts .gs-orders-table .gs-col-total,.group-shirts .gs-orders-table .gs-col-advance,.group-shirts .gs-orders-table .gs-col-balance{width:140px}.group-shirts .gs-orders-table .gs-col-status{width:205px}.group-shirts .gs-orders-table .gs-col-actions{width:75px}
+.group-shirts .gs-orders-table th{padding:15px 10px;font-size:10px;letter-spacing:.025em}
+.group-shirts .gs-orders-table td{padding:15px 12px;vertical-align:middle}
+.group-shirts .gs-orders-table td:first-child{max-width:none;overflow-wrap:normal}
+.group-shirts .gs-orders-table td:first-child .gs-order-time{display:block;overflow-wrap:normal;word-break:normal}
+.group-shirts .gs-orders-table .gs-phone-cell{white-space:nowrap;font-variant-numeric:tabular-nums}
+.group-shirts .gs-orders-table .gs-status-cell .gs-order-time{overflow-wrap:normal;word-break:normal}
+.gs-mobile-column-label{display:none}
+@media(max-width:700px){.group-shirts .gs-orders-table{min-width:1200px}.group-shirts .gs-orders-table th,.group-shirts .gs-orders-table td{padding:12px 9px}.gs-desktop-column-label{display:none}.gs-mobile-column-label{display:inline}}
