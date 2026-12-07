@@ -78,6 +78,8 @@
 .group-shirts button:focus-visible,.group-shirts input:focus-visible{outline:2px solid #c31332;outline-offset:3px}
 @media(max-width:600px){.group-shirts .gs-header{align-items:flex-start}.group-shirts .gs-header h1{font-size:21px}.gs-list-toolbar{align-items:stretch;flex-direction:column}.gs-search-control{width:100%}.gs-list-page .gs-summary{gap:10px}.group-shirts.gs-list-page .gs-summary button{padding:12px}.gs-heading-icon{width:38px;height:38px}}
 .group-shirts .gs-dashboard-back{margin-bottom:18px;padding:8px 12px;font-size:12px;font-weight:600}
+.group-shirts.gs-amount-page{padding-top:4px}
+.group-shirts.gs-amount-page>.gs-dashboard-back:first-child{margin-bottom:10px}
 
 .gs-workspace .gs-workspace-arrow { color: #998774; flex-shrink: 0; }
 @media(max-width:768px) {
