@@ -64,6 +64,15 @@ model Organization {
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
   groupShirtCashEntries GroupShirtCashEntry[]
+  groupShirtPayments GroupShirtPayment[]
+  groupShirtAccountEntries GroupShirtAccountEntry[]
+  groupShirtProductionCosts GroupShirtProductionCost[]
+  groupShirtProductionPayments GroupShirtProductionPayment[]
+  groupShirtStatusHistory GroupShirtOrderStatusHistory[]
+  groupShirtAuditRecords GroupShirtAuditRecord[]
+  groupShirtOrderSequences GroupShirtOrderSequence[]
+  hbAccountOpenings HBAccountOpening[]
+  hbAccountEntries HBAccountEntry[]
   staffAttendances StaffAttendance[]
   attendanceStaff AttendanceStaff[]
   attendanceEntries AttendanceEntry[]
@@ -87,6 +96,15 @@ model Branch {
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
   groupShirtCashEntries GroupShirtCashEntry[]
+  groupShirtPayments GroupShirtPayment[]
+  groupShirtAccountEntries GroupShirtAccountEntry[]
+  groupShirtProductionCosts GroupShirtProductionCost[]
+  groupShirtProductionPayments GroupShirtProductionPayment[]
+  groupShirtStatusHistory GroupShirtOrderStatusHistory[]
+  groupShirtAuditRecords GroupShirtAuditRecord[]
+  groupShirtOrderSequences GroupShirtOrderSequence[]
+  hbAccountOpenings HBAccountOpening[]
+  hbAccountEntries HBAccountEntry[]
   staffAttendances StaffAttendance[]
   attendanceStaff AttendanceStaff[]
   attendanceEntries AttendanceEntry[]
@@ -526,7 +544,192 @@ model GroupShirtOrder {
   readyToDeliverAt DateTime?
   deliveredAt DateTime?
   createdAt DateTime @default(now())
+  orderNumber String
+  orderDate DateTime @default(now())
+  financialRevision Int @default(0)
+  archivedAt DateTime?
+  payments GroupShirtPayment[]
+  productionCosts GroupShirtProductionCost[]
+  productionPayments GroupShirtProductionPayment[]
+  statusHistory GroupShirtOrderStatusHistory[]
+  accountEntries GroupShirtAccountEntry[]
+  auditRecords GroupShirtAuditRecord[]
+  @@unique([organizationId, branchId, orderNumber])
   @@index([organizationId, branchId, createdAt])
+  @@index([organizationId, branchId, orderDate])
+}
+
+model GroupShirtPayment {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  orderId String
+  amount Float
+  method String
+  kind String @default("COLLECTION")
+  payerName String
+  date String
+  createdAt DateTime @default(now())
+  paymentAt DateTime?
+  reference String?
+  voidedAt DateTime?
+  voidReason String?
+  idempotencyKey String?
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  order GroupShirtOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  @@index([organizationId, branchId, date])
+  @@index([orderId, createdAt])
+  @@unique([organizationId, branchId, idempotencyKey])
+}
+
+model GroupShirtAccountEntry {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  type String
+  amount Float
+  recipient String
+  date String
+  note String @default("")
+  createdAt DateTime @default(now())
+  orderId String?
+  customerName String?
+  source String @default("MANUAL")
+  direction String @default("CREDIT")
+  idempotencyKey String?
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  order GroupShirtOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  @@index([organizationId, branchId, type, date])
+  @@unique([organizationId, branchId, idempotencyKey])
+}
+
+model GroupShirtProductionCost {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  orderId String
+  type String
+  supplier String @default("")
+  description String @default("")
+  quantity Float @default(0)
+  unit String @default("")
+  amount Float
+  purchaseAt DateTime
+  invoiceReference String @default("")
+  notes String @default("")
+  legacyKey String?
+  voidedAt DateTime?
+  voidReason String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  order GroupShirtOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payments GroupShirtProductionPayment[]
+  @@unique([orderId, legacyKey])
+  @@index([organizationId, branchId, orderId, type, purchaseAt])
+}
+
+model GroupShirtProductionPayment {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  orderId String
+  costId String?
+  amount Float
+  method String @default("UNKNOWN")
+  paidAt DateTime
+  reference String?
+  idempotencyKey String?
+  voidedAt DateTime?
+  voidReason String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  order GroupShirtOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  cost GroupShirtProductionCost? @relation(fields: [costId], references: [id], onDelete: Restrict)
+  @@unique([organizationId, branchId, idempotencyKey])
+  @@index([organizationId, branchId, orderId, paidAt])
+  @@index([costId, paidAt])
+}
+
+model GroupShirtOrderStatusHistory {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  orderId String
+  fromStatus String?
+  toStatus String
+  changedAt DateTime @default(now())
+  actorId String?
+  actorName String @default("")
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  order GroupShirtOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  @@index([organizationId, branchId, orderId, changedAt])
+}
+
+model GroupShirtAuditRecord {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  orderId String?
+  entityType String
+  entityId String
+  action String
+  before Json?
+  after Json?
+  reason String @default("")
+  actorId String?
+  actorName String @default("")
+  occurredAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  order GroupShirtOrder? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  @@index([organizationId, branchId, orderId, occurredAt])
+  @@index([entityType, entityId, occurredAt])
+}
+
+model GroupShirtOrderSequence {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  year Int
+  lastNumber Int @default(0)
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  @@unique([organizationId, branchId, year])
+}
+
+model HBAccountOpening {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  openingAmount Float @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  @@unique([organizationId, branchId])
+  @@index([organizationId, branchId])
+}
+
+model HBAccountEntry {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  type String
+  amount Float
+  date String
+  description String
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  @@index([organizationId, branchId, date])
 }
 
 model GroupShirtAmountOpening {

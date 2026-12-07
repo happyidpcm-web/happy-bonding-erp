@@ -1,4 +1,5 @@
 import { staffAttendanceInput } from "./attendance-validation.js";
+import { validateSplit } from "./split-payment.js";
 import "dotenv/config";
 import express from "express";
 import path from "path";
@@ -20,6 +21,7 @@ import { runSalesTransaction } from "./sales-transaction.js";
 import { planInvoiceEdit } from "./invoice-edit.js";
 import { transactionsRouter } from "./transactions.js";
 import { groupShirtsRouter } from "./group-shirts.js";
+import { hbAccountRouter } from "./hb-account.js";
 import { bulkProductInput, expenseInput, invoiceInput, invoiceSettingInput, loginInput, parseInput, partyInput, productInput, purchaseStockInput } from "./validation.js";
 
 const app = express();
@@ -92,6 +94,7 @@ app.use("/api/reports", reportsRouter);
 app.use("/api/email", emailRouter);
 app.use("/api/transactions", transactionsRouter);
 app.use("/api/group-shirts", groupShirtsRouter);
+app.use("/api/hb-account-transactions", hbAccountRouter);
 
 app.get("/api/branches", async (req, res) => {
   const isOwner = req.session!.permissions.includes("*");
@@ -1057,6 +1060,7 @@ app.post("/api/sales", requirePermission("sales.write"), async (req, res) => {
   const lineTaxable = round2(calculated.reduce((s, x) => s + x.taxable, 0));
   const grandTotal = Math.max(0, round2(calculated.reduce((s, x) => s + x.total, 0) + input.additionalCharges - input.couponDiscount));
   const finalPaidAmount = input.markFullyPaid ? grandTotal : round2(Math.min(input.paidAmount, grandTotal));
+  validateSplit(input.paymentBreakdown, finalPaidAmount);
   const row = await runSalesTransaction(options => db.$transaction(async tx => {
     // Check and decrement once per variant, using current stock in the same
     // transaction. Duplicate item lines cannot oversell the available balance.
@@ -1088,7 +1092,11 @@ app.post("/api/sales", requirePermission("sales.write"), async (req, res) => {
     const number = `${prefix}${numToUse}`;
     const invoice = await tx.salesInvoice.create({ data: { organizationId, branchId, partyId: input.partyId, invoiceNumber: number, invoiceDate: input.invoiceDate, status: "POSTED", paymentStatus: paymentStatus(finalPaidAmount, grandTotal), placeOfSupply: input.placeOfSupply, subtotal: lineSubtotal, discountTotal: round2(lineDiscount + input.invoiceDiscount), invoiceDiscount: input.invoiceDiscount, couponDiscount: input.couponDiscount, additionalCharges: input.additionalCharges, taxableTotal: lineTaxable, cgstTotal: calculated.reduce((s,x)=>s+x.cgst,0), sgstTotal: calculated.reduce((s,x)=>s+x.sgst,0), igstTotal: calculated.reduce((s,x)=>s+x.igst,0), grandTotal, paidAmount: finalPaidAmount, notes: input.notes, idempotencyKey: input.idempotencyKey, postedAt: new Date(), lines: { createMany: { data: calculated.map(x => ({ variantId: x.v.id, itemName: x.v.product.name, sku: x.v.sku, hsnCode: x.v.product.hsnCode ?? "", quantity: x.input.quantity, unitPrice: x.input.unitPrice, mrp: x.input.mrp ?? x.v.mrp, purchasePriceAtSale: x.v.purchasePrice, totalCostAtSale: Number(x.v.purchasePrice) * x.input.quantity, discount: x.input.discount, taxableAmount: x.taxable, taxRate: x.rate, cgst: x.cgst, sgst: x.sgst, igst: x.igst, total: x.total })) } } } });
     await tx.stockMovement.createMany({ data: calculated.map(x => ({ branchId, variantId: x.v.id, type: "SALE" as const, quantity: -x.input.quantity, referenceType: "SalesInvoice", referenceId: invoice.id })) });
-    if (finalPaidAmount > 0) { const payment = await tx.payment.create({ data: { organizationId, branchId, direction: "IN", mode: input.paymentMode, amount: finalPaidAmount } }); await tx.paymentAllocation.create({ data: { paymentId: payment.id, salesInvoiceId: invoice.id, amount: finalPaidAmount } }); }
+    for (const part of input.paymentBreakdown ?? [{ mode: input.paymentMode, amount: finalPaidAmount }]) {
+      if (part.amount <= 0) continue;
+      const payment = await tx.payment.create({ data: { organizationId, branchId, direction: "IN", mode: part.mode, amount: part.amount } });
+      await tx.paymentAllocation.create({ data: { paymentId: payment.id, salesInvoiceId: invoice.id, amount: part.amount } });
+    }
     await tx.auditEvent.create({ data: { organizationId, actorId: req.session!.userId, action: "sales.posted", entityType: "SalesInvoice", entityId: invoice.id, metadata: { invoiceNumber: number } } });
     return tx.salesInvoice.findUniqueOrThrow({ where: { id: invoice.id }, include: savedInvoiceInclude });
   }, options)).catch(async error => {
@@ -1173,6 +1181,7 @@ app.put("/api/sales/:id", requirePermission("sales.write"), async (req, res) => 
       : Number(oldInvoice.grandTotal);
     // Settle the authoritative total, including any per-line rounding difference.
     const finalPaidAmount = input.markFullyPaid ? grandTotal : round2(Math.min(grandTotal, input.paidAmount));
+    validateSplit(input.paymentBreakdown, finalPaidAmount);
     const linkedPaid = round2(oldInvoice.payments.reduce((sum, p) => sum + Number(p.amount), 0));
     const existingPaymentTotal = Math.max(Number(oldInvoice.paidAmount), linkedPaid);
     const newlyReceived = round2(Math.max(0, finalPaidAmount - existingPaymentTotal));
@@ -1181,8 +1190,14 @@ app.put("/api/sales/:id", requirePermission("sales.write"), async (req, res) => 
     // Reduce only this invoice's share of each receipt, retaining zero rows
     // and audit history. Never guess links for imported, unallocated receipts.
     const allocations = [...oldInvoice.payments].sort((a, b) => b.payment.paidAt.getTime() - a.payment.paidAt.getTime());
+    const modeTotals = new Map<string, number>();
+    for (const allocation of allocations) modeTotals.set(allocation.payment.mode, round2((modeTotals.get(allocation.payment.mode) || 0) + Number(allocation.amount)));
+    const targets = input.paymentBreakdown && new Map(input.paymentBreakdown.map(part => [part.mode as string, part.amount]));
+    if (targets && round2(Number(oldInvoice.paidAmount)) !== linkedPaid) throw new Error('This older invoice has unlinked payments. Reconcile its receipts before changing payment modes.');
     for (const allocation of allocations) {
-      if (reduction <= 0) break;
+      const mode = allocation.payment.mode;
+      if (targets) reduction = round2(Math.max(0, (modeTotals.get(mode) || 0) - (targets.get(mode) || 0)));
+      if (reduction <= 0) { if (targets) continue; else break; }
       const before = Number(allocation.amount);
       const decrease = Math.min(before, reduction);
       if (decrease <= 0) continue;
@@ -1193,6 +1208,7 @@ app.put("/api/sales/:id", requirePermission("sales.write"), async (req, res) => 
       await tx.payment.update({ where: { id: payment.id }, data: { amount: { decrement: decrease } } });
       paymentCorrections.push({ paymentId: payment.id, allocationId: allocation.id, before, after });
       reduction = round2(reduction - decrease);
+      modeTotals.set(mode, round2((modeTotals.get(mode) || 0) - decrease));
     }
     if (changes.stockChanged) {
       for (const line of oldInvoice.lines) {
@@ -1247,9 +1263,11 @@ app.put("/api/sales/:id", requirePermission("sales.write"), async (req, res) => 
       }
       await tx.stockMovement.createMany({ data: calculated.map(x => ({ branchId, variantId: x.v.id, type: "SALE" as const, quantity: -x.input.quantity, referenceType: "SalesInvoice", referenceId: oldInvoice.id })) });
     }
-    if (newlyReceived > 0) {
-      const payment = await tx.payment.create({ data: { organizationId, branchId, direction: "IN", mode: input.paymentMode, amount: newlyReceived } });
-      await tx.paymentAllocation.create({ data: { paymentId: payment.id, salesInvoiceId: oldInvoice.id, amount: newlyReceived } });
+    const additions = targets ? [...targets].map(([mode, amount]) => ({ mode, amount: round2(Math.max(0, amount - (modeTotals.get(mode) || 0))) })) : [{ mode: input.paymentMode, amount: newlyReceived }];
+    for (const part of additions) {
+      if (part.amount <= 0) continue;
+      const payment = await tx.payment.create({ data: { organizationId, branchId, direction: "IN", mode: part.mode, amount: part.amount } });
+      await tx.paymentAllocation.create({ data: { paymentId: payment.id, salesInvoiceId: oldInvoice.id, amount: part.amount } });
     }
     await tx.auditEvent.create({ data: { organizationId, actorId: req.session!.userId, action: "sales.updated", entityType: "SalesInvoice", entityId: oldInvoice.id, metadata: { invoiceNumber: oldInvoice.invoiceNumber, previousTotal: Number(oldInvoice.grandTotal), total: grandTotal, previousPaidAmount: Number(oldInvoice.paidAmount), paidAmount: finalPaidAmount, paymentCorrections, unlinkedPaidCorrection: round2(Math.max(0, existingPaymentTotal - linkedPaid) - Math.max(0, finalPaidAmount - linkedPaid - newlyReceived)) } } });
     return tx.salesInvoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { party: true, lines: { include: { variant: true } }, payments: { include: { payment: true } } } });
@@ -1547,6 +1565,39 @@ app.post("/api/expenses", requirePermission("sales.write"), async (req, res) => 
   });
 
   res.status(201).json(expense);
+});
+
+app.put("/api/expenses/:id", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res);
+  if (!branchId) return;
+  const organizationId = req.session!.organizationId;
+  const input = parseInput(expenseInput, req.body);
+  const result = await db.$transaction(async tx => {
+    const expense = await tx.expense.findFirst({ where: { id: String(req.params.id), organizationId, branchId } });
+    if (!expense) return { error: "Expense not found", status: 404 } as const;
+    const paymentChanged = Number(expense.amount) !== input.amount || expense.paymentMode !== input.paymentMode || expense.expenseDate.getTime() !== input.expenseDate.getTime() || expense.category !== input.category || (expense.paidTo || "") !== (input.paidTo || "");
+    if (paymentChanged) {
+      const payments = await tx.payment.findMany({ where: {
+        organizationId, branchId, direction: "OUT", mode: expense.paymentMode,
+        amount: expense.amount, paidAt: expense.expenseDate,
+        reference: `Expense: ${expense.category}${expense.paidTo ? ` (${expense.paidTo})` : ""}`,
+      }, take: 2 });
+      if (payments.length !== 1) return { error: "Cannot identify the original expense payment uniquely. Please reconcile its payment entry before editing.", status: 409 } as const;
+      await tx.payment.update({ where: { id: payments[0].id }, data: {
+        amount: input.amount, mode: input.paymentMode, paidAt: input.expenseDate,
+        reference: `Expense: ${input.category}${input.paidTo ? ` (${input.paidTo})` : ""}`,
+      } });
+    }
+    const updated = await tx.expense.update({ where: { id: expense.id }, data: input });
+    await tx.auditEvent.create({ data: {
+      organizationId, actorId: req.session!.userId, action: "expense.updated",
+      entityType: "Expense", entityId: expense.id,
+      metadata: { category: input.category, amount: input.amount, paymentMode: input.paymentMode },
+    } });
+    return { expense: updated };
+  });
+  if ("error" in result) return res.status(result.status!).json({ error: result.error });
+  res.json(result.expense);
 });
 
 app.delete("/api/expenses/:id", requirePermission("sales.write"), async (req, res) => {

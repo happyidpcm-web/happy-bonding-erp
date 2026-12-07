@@ -1,3 +1,4 @@
+import { validateSplit } from '../server/split-payment.ts';
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -115,7 +116,7 @@ async function runEdit(body: ReturnType<typeof input>, previous: any = saved(), 
   const dependencies = {
     app: { put: (_path: string, _auth: unknown, fn: unknown) => { handler = fn; } },
     requirePermission: () => null, requireBranch: () => "branch-1",
-    db, invoiceInput, parseInput, planInvoiceEdit, Prisma,
+    db, invoiceInput, parseInput, validateSplit, planInvoiceEdit, Prisma,
     round2: (n: number) => Math.round(n * 100) / 100,
     paymentStatus: (paid: number, total: number) => paid >= total ? PaymentStatus.PAID : paid > 0 ? PaymentStatus.PARTIALLY_PAID : PaymentStatus.UNPAID,
   };
@@ -125,6 +126,25 @@ async function runEdit(body: ReturnType<typeof input>, previous: any = saved(), 
   });
   return { data, response, stockCalls, lineDeletes, payments, audits };
 }
+
+test("split payment edits preserve unchanged receipts and add only the new mode", async () => {
+  const previous = { ...saved(), paidAmount: 100, payments: [{ id: 'a', paymentId: 'p', amount: 100, payment: { mode: 'Cash', paidAt: new Date() } }] };
+  const parts = [{ mode: 'Cash', amount: 100 }, { mode: 'UPI', amount: 100 }];
+  const result = await runEdit(input({ paymentBreakdown: parts }), previous);
+  assert.deepEqual(result.payments.map(p => [p.mode, p.amount]), [['UPI', 100]]);
+  const unchanged = await runEdit(input({ paymentBreakdown: parts }), { ...previous, paidAmount: 200, payments: [...previous.payments, { id: 'b', paymentId: 'q', amount: 100, payment: { mode: 'UPI', paidAt: new Date() } }] });
+  assert.equal(unchanged.payments.length, 0);
+  const corrected = await runEdit(input({ paymentBreakdown: [{ mode: 'UPI', amount: 200 }] }), { ...previous, paidAmount: 200, payments: [{ ...previous.payments[0], amount: 200 }] });
+  assert.equal(corrected.payments[0].amount.decrement, 200);
+  assert.equal(corrected.payments[1].mode, 'UPI');
+  assert.equal(corrected.payments[1].amount, 200);
+});
+
+test("split payments reject mismatched totals and duplicate modes", () => {
+  assert.throws(() => validateSplit([{ mode: 'Cash', amount: 100 }], 200));
+  assert.throws(() => validateSplit([{ mode: 'Cash', amount: 100 }, { mode: 'Cash', amount: 100 }], 200));
+  assert.doesNotThrow(() => validateSplit([{ mode: 'Cash', amount: 0.1 }, { mode: 'UPI', amount: 0.2 }], 0.3));
+});
 
 test("PUT unpaid/partial to fully paid preserves historical lines, costs and stock", async () => {
   for (const paidAmount of [0, 50]) {

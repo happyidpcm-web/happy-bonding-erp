@@ -41,7 +41,7 @@ type SalesRow = {
   notes?: string | null;
   paymentStatus: string;
   status?: string;
-  payments?: Array<{ payment?: { mode?: string | null } | null }>;
+  payments?: Array<{ amount?: string | number; payment?: { mode?: string | null } | null }>;
   lines?: Array<{
     variantId?: string;
     mrp?: string | null;
@@ -114,12 +114,29 @@ async function request<T>(path: string, options?: RequestInit, timeoutMs = 30000
 }
 
 export const api = {
+  hbAccountSummary: () => request<import("./pages/hb-account/types").HBAccountSummary>("/hb-account-transactions"),
+  setHBAccountOpeningAmount: (openingAmount: number) => request<import("./pages/hb-account/types").HBAccountSummary>("/hb-account-transactions/opening", { method: "PUT", body: JSON.stringify({ openingAmount }) }),
+  addHBAccountEntry: (entry: import("./pages/hb-account/types").HBAccountEntryInput) => request<import("./pages/hb-account/types").HBAccountSummary>("/hb-account-transactions/entries", { method: "POST", body: JSON.stringify(entry) }),
+  updateHBAccountEntry: (id: string, entry: import("./pages/hb-account/types").HBAccountEntryInput) => request<import("./pages/hb-account/types").HBAccountSummary>(`/hb-account-transactions/entries/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(entry) }),
+  deleteHBAccountEntry: (id: string) => request<import("./pages/hb-account/types").HBAccountSummary>(`/hb-account-transactions/entries/${encodeURIComponent(id)}`, { method: "DELETE" }),
   groupShirtAmountTransactions: () => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>("/group-shirts/amount-transactions"),
+  addGroupShirtCashEntry: (entry: import("./pages/group-shirts/types").GroupShirtCashInput) => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>("/group-shirts/amount-transactions/entries", { method: "POST", body: JSON.stringify(entry) }),
+  updateGroupShirtCashEntry: (id: string, entry: import("./pages/group-shirts/types").GroupShirtCashInput) => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>(`/group-shirts/amount-transactions/entries/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(entry) }),
   setGroupShirtOpeningAmount: (openingAmount: number) => request<import("./pages/group-shirts/types").GroupShirtAmountSummary>("/group-shirts/amount-transactions/opening", { method: "PUT", body: JSON.stringify({ openingAmount }) }),
   updateGroupShirtCostStatus: (id: string, input: Pick<import("./pages/group-shirts/types").GroupShirtInput, "fabricPaymentStatus" | "vestiPaymentStatus" | "stitchingPaymentStatus">) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}/cost-status`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteGroupShirtOrder: (id: string) => request<{ success: boolean }>(`/group-shirts/${encodeURIComponent(id)}`, { method: "DELETE" }),
   updateGroupShirtOrder: (id: string, input: import("./pages/group-shirts/types").GroupShirtInput) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),
   updateGroupShirtStatus: (id: string, status: import("./pages/group-shirts/types").GroupShirtStatus) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  deliverGroupShirtOrder: (id: string, payments: import("./pages/group-shirts/types").GroupShirtPaymentInput[]) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}/deliver`, { method: "POST", body: JSON.stringify({ payments }) }),
+  replaceGroupShirtCollections: (id: string, payments: import("./pages/group-shirts/types").GroupShirtPaymentInput[]) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}/collections`, { method: "PATCH", body: JSON.stringify({ payments }) }),
+  addGroupShirtProductionCost: (id: string, input: Record<string, unknown>) => request<import("./pages/group-shirts/types").GroupShirtProductionCost>(`/group-shirts/${encodeURIComponent(id)}/costs`, { method: "POST", body: JSON.stringify(input) }),
+  editGroupShirtProductionCost: (id: string, costId: string, input: Record<string, unknown>) => request<import("./pages/group-shirts/types").GroupShirtProductionCost>(`/group-shirts/${encodeURIComponent(id)}/costs/${encodeURIComponent(costId)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  addGroupShirtProductionPayment: (id: string, costId: string, input: Record<string, unknown>) => request<import("./pages/group-shirts/types").GroupShirtProductionPayment>(`/group-shirts/${encodeURIComponent(id)}/costs/${encodeURIComponent(costId)}/payments`, { method: "POST", body: JSON.stringify(input) }),
+  editGroupShirtProductionPayment: (id: string, paymentId: string, input: Record<string, unknown>) => request<import("./pages/group-shirts/types").GroupShirtProductionPayment>(`/group-shirts/${encodeURIComponent(id)}/production-payments/${encodeURIComponent(paymentId)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  groupShirtPayments: () => request<import("./pages/group-shirts/types").GroupShirtPayment[]>('/group-shirts/payments'),
+  editGroupShirtCustomerPayment: (paymentId: string, input: Record<string, unknown>) => request<import("./pages/group-shirts/types").GroupShirtPayment>(`/group-shirts/payments/${encodeURIComponent(paymentId)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  groupShirtAccountEntries: () => request<import("./pages/group-shirts/types").GroupShirtAccountEntry[]>('/group-shirts/account-entries'),
+  addGroupShirtAccountEntry: (entry: import("./pages/group-shirts/types").GroupShirtAccountEntryInput) => request<import("./pages/group-shirts/types").GroupShirtAccountEntry>('/group-shirts/account-entries', { method: 'POST', body: JSON.stringify(entry) }),
   groupShirtOrders: () => request<import("./pages/group-shirts/types").GroupShirtOrder[]>("/group-shirts"),
   createGroupShirtOrder: (input: import("./pages/group-shirts/types").GroupShirtInput) => request<import("./pages/group-shirts/types").GroupShirtOrder>("/group-shirts", { method: "POST", body: JSON.stringify(input) }),
   async adjustStock(id: string | number, direction: "increase" | "decrease", quantity: number) {
@@ -318,14 +335,14 @@ export const api = {
     const row = await request<SalesRow>(`/sales/${id}`);
     return saleFromApi(row);
   },
-  async createSale(input: { idempotencyKey?: string; partyId?: string; invoiceDate?: Date; markFullyPaid?: boolean; paidAmount: number; paymentMode: "Cash" | "UPI" | "Card" | "Bank"; notes?: string; invoiceDiscount?: number; couponDiscount?: number; additionalCharges?: number; lines: Array<{ variantId: string; quantity: number; unitPrice: number; discount: number; taxRate?: number }> }): Promise<Invoice> {
-      const row = await request<SalesRow>("/sales", { method: "POST", body: JSON.stringify({ idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(), partyId: input.partyId, invoiceDate: (input.invoiceDate ?? new Date()).toISOString(), placeOfSupply: "33", paidAmount: input.paidAmount, markFullyPaid: input.markFullyPaid, paymentMode: input.paymentMode, notes: input.notes, invoiceDiscount: input.invoiceDiscount ?? 0, couponDiscount: input.couponDiscount ?? 0, additionalCharges: input.additionalCharges ?? 0, lines: input.lines }) }, 60000);
+  async createSale(input: { idempotencyKey?: string; partyId?: string; invoiceDate?: Date; paymentBreakdown?: Array<{ mode: "Cash" | "UPI"; amount: number }>; markFullyPaid?: boolean; paidAmount: number; paymentMode: "Cash" | "UPI" | "Card" | "Bank"; notes?: string; invoiceDiscount?: number; couponDiscount?: number; additionalCharges?: number; lines: Array<{ variantId: string; quantity: number; unitPrice: number; discount: number; taxRate?: number }> }): Promise<Invoice> {
+      const row = await request<SalesRow>("/sales", { method: "POST", body: JSON.stringify({ idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(), partyId: input.partyId, invoiceDate: (input.invoiceDate ?? new Date()).toISOString(), placeOfSupply: "33", paidAmount: input.paidAmount, markFullyPaid: input.markFullyPaid, paymentBreakdown: input.paymentBreakdown, paymentMode: input.paymentMode, notes: input.notes, invoiceDiscount: input.invoiceDiscount ?? 0, couponDiscount: input.couponDiscount ?? 0, additionalCharges: input.additionalCharges ?? 0, lines: input.lines }) }, 60000);
       return saleFromApi(row);
 
   },
-  async updateSale(id: string | number, input: { partyId?: string; invoiceDate?: Date; markFullyPaid?: boolean; paidAmount: number; paymentMode: "Cash" | "UPI" | "Card" | "Bank"; notes?: string; invoiceDiscount?: number; couponDiscount?: number; additionalCharges?: number; lines: Array<{ variantId: string; quantity: number; unitPrice: number; discount: number; taxRate?: number }> }): Promise<Invoice> {
+  async updateSale(id: string | number, input: { partyId?: string; invoiceDate?: Date; paymentBreakdown?: Array<{ mode: "Cash" | "UPI"; amount: number }>; markFullyPaid?: boolean; paidAmount: number; paymentMode: "Cash" | "UPI" | "Card" | "Bank"; notes?: string; invoiceDiscount?: number; couponDiscount?: number; additionalCharges?: number; lines: Array<{ variantId: string; quantity: number; unitPrice: number; discount: number; taxRate?: number }> }): Promise<Invoice> {
       // Allow time for the 30s edit transaction plus authentication and response delivery.
-      const row = await request<SalesRow>(`/sales/${id}?response=invoice`, { method: "PUT", body: JSON.stringify({ idempotencyKey: `edit-${id}-${Date.now()}`, partyId: input.partyId, invoiceDate: (input.invoiceDate ?? new Date()).toISOString(), placeOfSupply: "33", paidAmount: input.paidAmount, markFullyPaid: input.markFullyPaid, paymentMode: input.paymentMode, notes: input.notes, invoiceDiscount: input.invoiceDiscount ?? 0, couponDiscount: input.couponDiscount ?? 0, additionalCharges: input.additionalCharges ?? 0, lines: input.lines }) }, 60000);
+      const row = await request<SalesRow>(`/sales/${id}?response=invoice`, { method: "PUT", body: JSON.stringify({ idempotencyKey: `edit-${id}-${Date.now()}`, partyId: input.partyId, invoiceDate: (input.invoiceDate ?? new Date()).toISOString(), placeOfSupply: "33", paidAmount: input.paidAmount, markFullyPaid: input.markFullyPaid, paymentBreakdown: input.paymentBreakdown, paymentMode: input.paymentMode, notes: input.notes, invoiceDiscount: input.invoiceDiscount ?? 0, couponDiscount: input.couponDiscount ?? 0, additionalCharges: input.additionalCharges ?? 0, lines: input.lines }) }, 60000);
       return saleFromApi(row);
 
   },
@@ -376,6 +393,9 @@ export const api = {
       body: JSON.stringify(data),
     });
   },
+  async updateExpense(id: string, data: Omit<Expense, "id">) {
+    return request<Expense>(`/expenses/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  },
   async deleteExpense(id: string) {
     return request<{ ok: boolean }>(`/expenses/${id}`, { method: "DELETE" });
   },
@@ -418,7 +438,8 @@ export function saleFromApi(x: SalesRow): Invoice {
     partyGstin: x.party?.gstin ?? "",
     amount: Number(x.grandTotal),
     paidAmount: x.paidAmount == null ? undefined : Number(x.paidAmount),
-    paymentMode: x.payments?.[0]?.payment?.mode ?? "",
+    paymentMode: [...new Set((x.payments || []).filter(p => Number(p.amount) > 0).map(p => p.payment?.mode).filter(Boolean))].join(' + '),
+    paymentBreakdown: (x.payments || []).filter(p => Number(p.amount) > 0).map(p => ({ mode: p.payment?.mode || 'Cash', amount: Number(p.amount) })),
     subtotal: Number(x.subtotal ?? 0),
     discountTotal: Number(x.discountTotal ?? 0),
     invoiceDiscount: Number(x.invoiceDiscount ?? 0),
