@@ -249,7 +249,13 @@
 .group-shirts .gs-production-tabs>button.gs-production-tab-active{border-color:#c31332;background:#fff5f6;box-shadow:0 0 0 2px #f8dce1;color:#a9122c}
 .group-shirts .gs-production-tabs>button.gs-production-tab-active strong{color:#a9122c}
 @media(max-width:600px){.gs-production-tabs{grid-template-columns:1fr}.group-shirts .gs-production-tabs>button{padding:12px}}
-.gs-amount-page .gs-delivered-cost-overview{display:none}
+.gs-amount-page .gs-account-production-layout{display:flex;flex-direction:column}
+.gs-amount-page .gs-account-tabs-heading{order:0}
+.gs-amount-page .gs-delivered-account-tabs{order:1}
+.gs-amount-page .gs-account-history-heading{order:2}
+.gs-amount-page .gs-account-history-list{order:3}
+.gs-amount-page .gs-production-overview-heading{order:4;margin-top:18px}
+.gs-amount-page .gs-delivered-cost-overview{order:5}
 .gs-amount-page .gs-delivered-account-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 18px}
 .gs-amount-page .gs-delivered-account-tabs .gs-account-card{position:relative;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px;min-height:76px;padding:14px 18px;text-align:left;border:1px solid #ead8b2;border-radius:10px;background:#fffdf8;box-shadow:none}
 .gs-amount-page .gs-delivered-account-tabs .gs-account-card span{font-size:15px;font-weight:600;color:#654b2f}
