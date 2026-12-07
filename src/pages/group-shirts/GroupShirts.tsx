@@ -3,7 +3,7 @@ import { Plus, Shirt, ArrowLeft, MoreVertical, Eye, Pencil, Trash2, Search, Chev
 import { useDismissibleDropdown } from "../../hooks/useDismissibleDropdown";
 import { api } from "../../api";
 import { money } from "../../data";
-import { orderStatuses, normalizedStatus, statusLabel, orderDateTime, productionPaymentStatuses, productionPaymentStatusLabel, stitchingPaymentStatuses, stitchingPaymentStatusLabel, type GroupShirtStatus, type ProductionPaymentStatus, type StitchingPaymentStatus, outstandingProductionAmounts, adultSizes, shirtSizes, sizeLabel, sleeveQuantities, orderAmounts, productionAmounts, type GroupShirtInput, type GroupShirtOrder } from "./types";
+import { orderStatuses, normalizedStatus, statusLabel, orderDateTime, productionPaymentStatuses, productionPaymentStatusLabel, stitchingPaymentStatuses, stitchingPaymentStatusLabel, type GroupShirtStatus, type ProductionPaymentStatus, type StitchingPaymentStatus, outstandingProductionAmounts, adultSizes, shirtSizes, sizeLabel, sleeveQuantities, orderAmounts, productionAmounts, type GroupShirtInput, type GroupShirtOrder, type GroupShirtPaymentInput } from "./types";
 import "./group-shirts.css";
 
 const emptyOrder = (): GroupShirtInput => ({ groupName: "", customerName: "", phone: "", deliveryDate: "", fabric: "", colour: "", sleeve: "Half sleeve", printing: "", notes: "", photo: "", shirtRate: 0, discount: 0, vestiQuantity: 0, vestiRate: 0, vestiPurchaseQuantity: 0, vestiPurchaseRate: 0, fabricPaymentStatus: "PENDING", vestiPaymentStatus: "PENDING", stitchingPaymentStatus: "PENDING", advance: 0, lines: shirtSizes.map(size => ({ size, quantity: 0, halfSleeveQuantity: 0, fullSleeveQuantity: 0, rate: 0, photo: "" })) });
@@ -62,13 +62,16 @@ function OrderActions({ order, onOpen, onDelete, busy }: { order: GroupShirtOrde
   </div>;
 }
 
-export function GroupShirts({ onBack, openOrderId, onInitialOrderOpened }: { onBack: () => void; openOrderId?: string; onInitialOrderOpened?: () => void }) {
+export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOpened, openPaymentOrderId, onInitialPaymentOrderOpened, onPaymentUpdated }: { onBack: () => void; onExitOrder?: () => void; openOrderId?: string; onInitialOrderOpened?: () => void; openPaymentOrderId?: string; onInitialPaymentOrderOpened?: () => void; onPaymentUpdated?: () => void }) {
   const [orders, setOrders] = useState<GroupShirtOrder[]>([]); const [loading, setLoading] = useState(true);
   const [error, setError] = useState(""); const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<"list" | "create" | "view" | "edit">("list");
   const [editingId, setEditingId] = useState("");
   const [draft, setDraft] = useState<GroupShirtInput>(emptyOrder); const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | GroupShirtStatus>("ALL");
+  const [deliveryOrder, setDeliveryOrder] = useState<GroupShirtOrder | null>(null);
+  const [deliveryAmounts, setDeliveryAmounts] = useState({ cash: 0, upi: 0, date: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) });
+  const [returnToPaymentHistory, setReturnToPaymentHistory] = useState(false);
   const outstanding = outstandingProductionAmounts(orders);
   const activeOrder = orders.find(order => order.id === editingId);
   const costStatusSource = activeOrder ?? draft;
@@ -76,12 +79,35 @@ export function GroupShirts({ onBack, openOrderId, onInitialOrderOpened }: { onB
   const visibleOrders = orders.filter(order => (statusFilter === "ALL" || normalizedStatus(order.status) === statusFilter) && (order.groupName + " " + order.customerName + " " + order.phone).toLowerCase().includes(search.toLowerCase()));
   async function changeStatus(status: GroupShirtStatus) {
     if (saving || mode !== "edit") return;
+    if (status === "DELIVERED") {
+      if (!activeOrder) return;
+      const collections = activeOrder.payments?.filter(payment => payment.kind === "COLLECTION") || [];
+      const legacy = activeOrder.payments?.filter(payment => payment.kind !== "ADVANCE") || [];
+      const recorded = collections.length ? collections : legacy;
+      setDeliveryOrder(activeOrder);
+      setDeliveryAmounts({ cash: recorded.filter(payment => payment.method === "CASH").reduce((sum, payment) => sum + payment.amount, 0), upi: recorded.filter(payment => payment.method === "UPI").reduce((sum, payment) => sum + payment.amount, 0), date: recorded.at(-1)?.date || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) });
+      return;
+    }
     setSaving(true); setError(""); setMessage("");
     try {
       const updated = await api.updateGroupShirtStatus(editingId, status);
       setOrders(rows => rows.map(row => row.id === updated.id ? updated : row));
       setMessage("Order status updated to " + statusLabel(updated.status) + ".");
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to update status"); }
+    finally { setSaving(false); }
+  }
+  async function confirmDelivery() {
+    if (!deliveryOrder || saving) return;
+    const payments: GroupShirtPaymentInput[] = [ ...(deliveryAmounts.cash > 0 ? [{ amount: deliveryAmounts.cash, method: "CASH" as const, payerName: deliveryOrder.customerName, date: deliveryAmounts.date }] : []), ...(deliveryAmounts.upi > 0 ? [{ amount: deliveryAmounts.upi, method: "UPI" as const, payerName: deliveryOrder.customerName, date: deliveryAmounts.date }] : []) ];
+    if (deliveryAmounts.cash + deliveryAmounts.upi + deliveryOrder.advance > orderAmounts(deliveryOrder).total + 0.005) { setError("Advance + Cash + UPI cannot exceed the order total."); return; }
+    setSaving(true); setError(""); setMessage("");
+    try {
+      const updated = await api.deliverGroupShirtOrder(deliveryOrder.id, payments);
+      setOrders(rows => rows.map(row => row.id === updated.id ? updated : row));
+      setDeliveryOrder(null);
+      setMessage("Payment details saved and order delivered.");
+      if (returnToPaymentHistory) onPaymentUpdated?.();
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to deliver order"); }
     finally { setSaving(false); }
   }
   async function changeCostStatus(field: "fabricPaymentStatus" | "vestiPaymentStatus" | "stitchingPaymentStatus", value: ProductionPaymentStatus | StitchingPaymentStatus) {
@@ -143,6 +169,20 @@ export function GroupShirts({ onBack, openOrderId, onInitialOrderOpened }: { onB
     openOrder(order, "view");
     onInitialOrderOpened?.();
   }, [openOrderId, orders, onInitialOrderOpened]);
+  const openedInitialPaymentOrder = useRef(false);
+  useEffect(() => {
+    if (!openPaymentOrderId || openedInitialPaymentOrder.current) return;
+    const order = orders.find(row => row.id === openPaymentOrderId);
+    if (!order) return;
+    openedInitialPaymentOrder.current = true;
+    setReturnToPaymentHistory(true);
+    openOrder(order, "edit");
+    const collections = order.payments?.filter(payment => payment.kind === "COLLECTION") || [];
+    const recorded = collections.length ? collections : order.payments?.filter(payment => payment.kind !== "ADVANCE") || [];
+    setDeliveryAmounts({ cash: recorded.filter(payment => payment.method === "CASH").reduce((sum, payment) => sum + payment.amount, 0), upi: recorded.filter(payment => payment.method === "UPI").reduce((sum, payment) => sum + payment.amount, 0), date: recorded.at(-1)?.date || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) });
+    setDeliveryOrder(order);
+    onInitialPaymentOrderOpened?.();
+  }, [openPaymentOrderId, orders, onInitialPaymentOrderOpened]);
   function field(key: keyof GroupShirtInput, value: string | number) { setDraft(d => ({ ...d, [key]: value })); }
   return <section className={`group-shirts ${mode === "list" ? "gs-list-page" : "gs-editor-page"}`}>
     {mode === "list" && <button type="button" className="gs-dashboard-back" onClick={onBack}><ArrowLeft size={16} /> Back to Dashboard</button>}
@@ -150,7 +190,7 @@ export function GroupShirts({ onBack, openOrderId, onInitialOrderOpened }: { onB
       {mode === "list" && <button className="primary" onClick={() => { setDraft(emptyOrder()); setIncludeVesti(false); setMode("create"); setError(""); setMessage(""); }}><Plus size={16} /> Create Order</button>}
     </header>
     {mode !== "list" && <div className="gs-order-toolbar">
-      <button type="button" disabled={saving} onClick={() => { setMode("list"); setError(""); setMessage(""); }}><ArrowLeft size={16} /> Back to orders</button>
+      <button type="button" disabled={saving} onClick={() => { setError(""); setMessage(""); if (onExitOrder) onExitOrder(); else setMode("list"); }}><ArrowLeft size={16} /> {onExitOrder ? "Back to transactions" : "Back to orders"}</button>
       <div className="gs-status-controls">
         <div className="gs-cost-statuses" aria-label="Production payment status">
           {([['fabricPaymentStatus', 'Fabric'], ['vestiPaymentStatus', 'Vesti']] as const).map(([key, label]) => <StatusPicker key={key} label={label} value={costStatusSource[key] || 'PENDING'} disabled={saving || readonly} options={productionPaymentStatuses.map(value => ({value, label: productionPaymentStatusLabel(value) || value}))} onChange={value => void changeCostStatus(key, value as ProductionPaymentStatus)} />)}
@@ -169,6 +209,7 @@ export function GroupShirts({ onBack, openOrderId, onInitialOrderOpened }: { onB
     ] as const).map(([label, value]) => <div key={label}><span>{label}</span><strong>{orderDateTime(value)}</strong><small>IST</small></div>)}</section>}
     {error && <div className="gs-error" role="alert">{error}{mode === "list" && <button onClick={() => void load()}>Retry</button>}</div>}
     {message && <p role="status">{message}</p>}
+    {deliveryOrder && <div className="gs-delivery-overlay"><section className="gs-delivery-dialog" role="dialog" aria-modal="true" aria-labelledby="gs-delivery-title"><h2 id="gs-delivery-title">Record customer payment</h2><p>{deliveryOrder.groupName} · {deliveryOrder.customerName}</p><div className="gs-delivery-split"><label>Cash (INR)<input type="number" min="0" step="0.01" value={deliveryAmounts.cash} onChange={event => setDeliveryAmounts(value => ({ ...value, cash: Number(event.target.value) }))} /></label><label>UPI (INR)<input type="number" min="0" step="0.01" value={deliveryAmounts.upi} onChange={event => setDeliveryAmounts(value => ({ ...value, upi: Number(event.target.value) }))} /></label><label>Payment date<input type="date" value={deliveryAmounts.date} onChange={event => setDeliveryAmounts(value => ({ ...value, date: event.target.value }))} /></label></div><p className="gs-delivery-total">Customer {deliveryOrder.customerName} · Advance {money(deliveryOrder.advance)} · Cash {money(deliveryAmounts.cash)} · UPI {money(deliveryAmounts.upi)} · Total received {money(deliveryAmounts.cash + deliveryAmounts.upi + deliveryOrder.advance)}</p><div className="gs-delivery-actions"><button type="button" disabled={saving} onClick={() => { setDeliveryOrder(null); setError(""); if (returnToPaymentHistory) onPaymentUpdated?.(); }}>Cancel</button><button type="button" className="primary" disabled={saving} onClick={() => void confirmDelivery()}>{saving ? "Saving..." : currentStatus === "DELIVERED" ? "Update payment" : "Save payment & deliver"}</button></div></section></div>}
     {mode === "list" ? <>
       <div className="gs-summary" aria-label="Filter orders by status">
         {([{ value: "ALL", label: "Total orders" }, { value: "PROCESSING", label: "Pending" }, { value: "COMPLETED", label: "Ready to Delivered" }, { value: "DELIVERED", label: "Delivered" }] as const).map(item => <button type="button" key={item.value} aria-pressed={statusFilter === item.value} className={statusFilter === item.value ? "gs-summary-active" : ""} onClick={() => { setStatusFilter(item.value); setSearch(""); }}><span>{item.label}</span><strong>{loading ? "..." : orders.filter(order => item.value === "ALL" || normalizedStatus(order.status) === item.value).length}</strong></button>)}
@@ -231,7 +272,7 @@ export function GroupShirts({ onBack, openOrderId, onInitialOrderOpened }: { onB
         <label>Total shirt quantity<input readOnly value={quantity} /></label>
         {draft.shirtRate != null ? <label>Shirt rate (INR)<input type="number" min={0} max={100000} step="0.01" required value={draft.shirtRate} onChange={e => field("shirtRate", Number(e.target.value))} /></label> : <p>Previous order: original size-wise pricing retained.</p>}
         <label>Discount amount (INR)<input type="number" min={0} max={subtotal} step="0.01" required value={draft.discount || 0} onChange={e => field("discount", Number(e.target.value))} /></label>
-        <label>Advance amount (INR)<input type="number" min={0} max={Math.max(0, total)} step="0.01" required value={draft.advance} onChange={e => field("advance", Number(e.target.value))} /></label>
+        <label>Advance amount (INR)<input type="number" min={0} max={Math.max(0, total)} step="0.01" required value={draft.advance} onChange={e => field("advance", Number(e.target.value))} />{mode === "create" && draft.advance > 0 && <small>Recorded as a Cash advance from {draft.customerName || "the customer"} in Group Shirt transactions.</small>}</label>
         <label>Special instructions<textarea maxLength={2000} value={draft.notes} onChange={e => field("notes", e.target.value)} /></label></div>
         <div className="gs-totals"><p>Shirts ({quantity}) <strong>{money(shirts)}</strong></p>{includeVesti && <p>Vesti ({draft.vestiQuantity}) <strong>{money(vesti)}</strong></p>}<p>Subtotal <strong>{money(subtotal)}</strong></p><p>Discount <strong>- {money(draft.discount || 0)}</strong></p><p>Total amount <strong>{money(total)}</strong></p><p>Advance <strong>{money(draft.advance)}</strong></p><p className="gs-balance">Remaining amount <strong>{money(balance)}</strong></p></div>
         <small>Order tracking only. Create a sales invoice / payment entry separately for billing and collections.</small>

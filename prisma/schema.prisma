@@ -64,6 +64,8 @@ model Organization {
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
   groupShirtCashEntries GroupShirtCashEntry[]
+  groupShirtPayments GroupShirtPayment[]
+  groupShirtAccountEntries GroupShirtAccountEntry[]
   hbAccountOpenings HBAccountOpening[]
   hbAccountEntries HBAccountEntry[]
   staffAttendances StaffAttendance[]
@@ -89,6 +91,8 @@ model Branch {
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
   groupShirtCashEntries GroupShirtCashEntry[]
+  groupShirtPayments GroupShirtPayment[]
+  groupShirtAccountEntries GroupShirtAccountEntry[]
   hbAccountOpenings HBAccountOpening[]
   hbAccountEntries HBAccountEntry[]
   staffAttendances StaffAttendance[]
@@ -533,7 +537,41 @@ model GroupShirtOrder {
   readyToDeliverAt DateTime?
   deliveredAt DateTime?
   createdAt DateTime @default(now())
+  payments GroupShirtPayment[]
   @@index([organizationId, branchId, createdAt])
+}
+
+model GroupShirtPayment {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  orderId String
+  amount Float
+  method String
+  kind String @default("COLLECTION")
+  payerName String
+  date String
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  order GroupShirtOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  @@index([organizationId, branchId, date])
+  @@index([orderId, createdAt])
+}
+
+model GroupShirtAccountEntry {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  type String
+  amount Float
+  recipient String
+  date String
+  note String @default("")
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+  @@index([organizationId, branchId, type, date])
 }
 
 model GroupShirtAmountOpening {

@@ -10,7 +10,12 @@ export type GroupShirtInput = {
   photo: string; advance: number; lines: ShirtLine[];
   fabricPaymentStatus?: ProductionPaymentStatus; vestiPaymentStatus?: ProductionPaymentStatus; stitchingPaymentStatus?: StitchingPaymentStatus;
 };
-export type GroupShirtOrder = GroupShirtInput & { id: string; createdAt: string; status: string; fabricPaidAt?: string | null; vestiPurchasedAt?: string | null; stitchingPaidAt?: string | null; readyToDeliverAt?: string | null; deliveredAt?: string | null };
+export type GroupShirtOrder = GroupShirtInput & { id: string; createdAt: string; status: string; fabricPaidAt?: string | null; vestiPurchasedAt?: string | null; stitchingPaidAt?: string | null; readyToDeliverAt?: string | null; deliveredAt?: string | null; payments?: GroupShirtPayment[] };
+export type GroupShirtPayment = { id: string; orderId: string; amount: number; method: "CASH" | "UPI"; kind: "ADVANCE" | "COLLECTION"; payerName: string; date: string; createdAt: string; order?: { id: string; groupName: string; customerName: string; phone: string; status: string } };
+export type GroupShirtPaymentInput = Omit<GroupShirtPayment, "id" | "orderId" | "createdAt" | "kind" | "order">;
+export type GroupShirtAccountType = "PROFIT" | "PURCHASED";
+export type GroupShirtAccountEntry = { id: string; type: GroupShirtAccountType; amount: number; recipient: string; date: string; note: string; createdAt: string };
+export type GroupShirtAccountEntryInput = Omit<GroupShirtAccountEntry, "id" | "createdAt">;
 export const orderDateTime = (value?: string | null) => value ? new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }) : "Not recorded";
 export const productionPaymentStatuses = ["PENDING", "PURCHASED", "PAID"] as const;
 export type ProductionPaymentStatus = typeof productionPaymentStatuses[number];

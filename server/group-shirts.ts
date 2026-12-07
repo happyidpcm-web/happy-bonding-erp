@@ -38,6 +38,9 @@ export const groupShirtCostStatusInput = z.discriminatedUnion("field", [
   z.object({ field: z.literal("stitchingPaymentStatus"), value: z.enum(stitchingPaymentStatuses) }).strict(),
 ]);
 const groupShirtOpeningInput = z.object({ openingAmount: z.number().min(0).max(100000000) }).strict();
+const groupShirtPaymentItemInput = z.object({ amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001), method: z.enum(["CASH", "UPI"]), payerName: z.string().trim().min(1).max(150), date: z.iso.date() }).strict();
+const groupShirtDeliverInput = z.object({ payments: z.array(groupShirtPaymentItemInput).max(2) }).strict().refine(value => new Set(value.payments.map(payment => payment.method)).size === value.payments.length, "Enter one Cash amount and one UPI amount.");
+const groupShirtAccountEntryInput = z.object({ type: z.enum(["PROFIT", "PURCHASED"]), amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001), recipient: z.string().trim().min(1).max(150), date: z.iso.date(), note: z.string().trim().max(500).default("") }).strict();
 export const groupShirtCashInput = z.object({
   type: z.enum(["INWARD", "EXPENSE"]),
   amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001, "Use at most two decimal places."),
@@ -113,6 +116,53 @@ groupShirtsRouter.delete("/amount-transactions/entries/:id", requirePermission("
   res.json(await amountSummary(req.session!.organizationId, branchId));
 });
 
+groupShirtsRouter.get("/payments", async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const orgId = req.session!.organizationId;
+  const [payments, deliveredOrders] = await Promise.all([
+    db.groupShirtPayment.findMany({ where: { organizationId: orgId, branchId, order: { status: "DELIVERED" } }, include: { order: { select: { id: true, groupName: true, customerName: true, phone: true, status: true } } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }),
+    db.groupShirtOrder.findMany({ where: { organizationId: orgId, branchId, status: "DELIVERED" }, select: { id: true, groupName: true, customerName: true, phone: true, status: true, advance: true, createdAt: true, payments: true } }),
+  ]);
+  const paymentOrderIds = new Set(payments.filter(payment => payment.kind === "ADVANCE").map(payment => payment.orderId));
+  const legacyAdvanceRows = deliveredOrders.filter(order => order.advance > 0 && !paymentOrderIds.has(order.id)).map(order => ({ id: `advance-${order.id}`, orderId: order.id, organizationId: orgId, branchId, amount: order.advance, method: "CASH", kind: "ADVANCE", payerName: order.customerName, date: order.createdAt.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), createdAt: order.createdAt, order: { id: order.id, groupName: order.groupName, customerName: order.customerName, phone: order.phone, status: order.status } }));
+  const knownOrderIds = new Set(payments.map(payment => payment.orderId));
+  const emptyDeliveredRows = deliveredOrders.filter(order => !knownOrderIds.has(order.id) && order.advance === 0).map(order => ({ id: `delivered-${order.id}`, orderId: order.id, organizationId: orgId, branchId, amount: 0, method: "CASH", kind: "COLLECTION", payerName: order.customerName, date: order.createdAt.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), createdAt: order.createdAt, order: { id: order.id, groupName: order.groupName, customerName: order.customerName, phone: order.phone, status: order.status } }));
+  res.json([...payments, ...legacyAdvanceRows, ...emptyDeliveredRows].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime()));
+});
+
+groupShirtsRouter.get("/account-entries", async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  res.json(await db.groupShirtAccountEntry.findMany({ where: { organizationId: req.session!.organizationId, branchId }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }));
+});
+
+groupShirtsRouter.post("/account-entries", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const parsed = groupShirtAccountEntryInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message || "Enter valid account transaction details." });
+  const entry = await db.groupShirtAccountEntry.create({ data: { ...parsed.data, organizationId: req.session!.organizationId, branchId } });
+  res.status(201).json(entry);
+});
+
+groupShirtsRouter.post("/:id/deliver", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const parsed = groupShirtDeliverInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message || "Enter valid Cash or UPI payments." });
+  const where = { id: String(req.params.id), organizationId: req.session!.organizationId, branchId };
+  const order = await db.groupShirtOrder.findFirst({ where });
+  if (!order) return res.status(404).json({ error: "Order not found" });
+  const nextPayments = parsed.data.payments;
+  const existingPayments = await db.groupShirtPayment.findMany({ where: { orderId: order.id, organizationId: where.organizationId, branchId, kind: "ADVANCE" } });
+  const collected = [...existingPayments, ...nextPayments].reduce((sum, payment) => sum + payment.amount, 0);
+  const input = order as unknown as GroupShirtInput;
+  if (collected > orderAmounts(input).total + 0.005) return res.status(400).json({ error: "Payments cannot exceed the order total." });
+  await db.$transaction(async tx => {
+    await tx.groupShirtPayment.deleteMany({ where: { orderId: order.id, organizationId: where.organizationId, branchId, kind: "COLLECTION" } });
+    if (nextPayments.length) await tx.groupShirtPayment.createMany({ data: nextPayments.map(payment => ({ ...payment, kind: "COLLECTION", payerName: order.customerName, orderId: order.id, organizationId: where.organizationId, branchId })) });
+    await tx.groupShirtOrder.update({ where, data: { status: "DELIVERED", deliveredAt: order.status === "DELIVERED" ? order.deliveredAt : new Date() } });
+  });
+  res.json(await db.groupShirtOrder.findFirst({ where, include: { payments: true } }));
+});
+
 groupShirtsRouter.patch("/:id/cost-status", requirePermission("sales.write"), async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
   const parsed = groupShirtCostStatusInput.safeParse(req.body);
@@ -162,27 +212,40 @@ groupShirtsRouter.put("/:id", requirePermission("sales.write"), async (req, res)
   if (!existing) return res.status(404).json({ error: "Order not found" });
   const parsed = (existing.shirtRate === null && req.body.shirtRate === null ? legacyEditInput : groupShirtInput).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-  res.json(await db.groupShirtOrder.update({ where, data: parsed.data }));
+  const updated = await db.$transaction(async tx => {
+    const row = await tx.groupShirtOrder.update({ where, data: parsed.data });
+    const advancePayment = await tx.groupShirtPayment.findFirst({ where: { organizationId: where.organizationId, branchId, orderId: row.id, kind: "ADVANCE" } });
+    if (parsed.data.advance > 0) {
+      if (advancePayment) await tx.groupShirtPayment.update({ where: { id: advancePayment.id }, data: { amount: parsed.data.advance, payerName: parsed.data.customerName } });
+      else await tx.groupShirtPayment.create({ data: { organizationId: where.organizationId, branchId, orderId: row.id, amount: parsed.data.advance, method: "CASH", kind: "ADVANCE", payerName: parsed.data.customerName, date: new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) } });
+    } else if (advancePayment) await tx.groupShirtPayment.delete({ where: { id: advancePayment.id } });
+    return row;
+  });
+  res.json(updated);
 });
 groupShirtsRouter.get("/", async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
-  res.json(await db.groupShirtOrder.findMany({ where: { organizationId: req.session!.organizationId, branchId }, orderBy: { createdAt: "desc" } }));
+  res.json(await db.groupShirtOrder.findMany({ where: { organizationId: req.session!.organizationId, branchId }, include: { payments: true }, orderBy: { createdAt: "desc" } }));
 });
 groupShirtsRouter.post("/", requirePermission("sales.write"), async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
   const parsed = groupShirtInput.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const now = new Date();
-  const order = await db.groupShirtOrder.create({ data: {
-    ...parsed.data,
-    status: "PROCESSING",
-    createdAt: now,
-    fabricPaidAt: parsed.data.fabricPaymentStatus === "PAID" ? now : null,
-    vestiPurchasedAt: parsed.data.vestiPaymentStatus === "PENDING" ? null : now,
-    stitchingPaidAt: parsed.data.stitchingPaymentStatus === "PAID" ? now : null,
-    organizationId: req.session!.organizationId,
-    branchId,
-  } });
+  const order = await db.$transaction(async tx => {
+    const created = await tx.groupShirtOrder.create({ data: {
+      ...parsed.data,
+      status: "PROCESSING",
+      createdAt: now,
+      fabricPaidAt: parsed.data.fabricPaymentStatus === "PAID" ? now : null,
+      vestiPurchasedAt: parsed.data.vestiPaymentStatus === "PENDING" ? null : now,
+      stitchingPaidAt: parsed.data.stitchingPaymentStatus === "PAID" ? now : null,
+      organizationId: req.session!.organizationId,
+      branchId,
+    } });
+    if (parsed.data.advance > 0) await tx.groupShirtPayment.create({ data: { organizationId: req.session!.organizationId, branchId, orderId: created.id, amount: parsed.data.advance, method: "CASH", kind: "ADVANCE", payerName: parsed.data.customerName, date: now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) } });
+    return created;
+  });
   res.status(201).json(order);
 });
 

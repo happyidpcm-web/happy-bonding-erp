@@ -128,6 +128,10 @@ export const api = {
   deleteGroupShirtOrder: (id: string) => request<{ success: boolean }>(`/group-shirts/${encodeURIComponent(id)}`, { method: "DELETE" }),
   updateGroupShirtOrder: (id: string, input: import("./pages/group-shirts/types").GroupShirtInput) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),
   updateGroupShirtStatus: (id: string, status: import("./pages/group-shirts/types").GroupShirtStatus) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+  deliverGroupShirtOrder: (id: string, payments: import("./pages/group-shirts/types").GroupShirtPaymentInput[]) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}/deliver`, { method: "POST", body: JSON.stringify({ payments }) }),
+  groupShirtPayments: () => request<import("./pages/group-shirts/types").GroupShirtPayment[]>('/group-shirts/payments'),
+  groupShirtAccountEntries: () => request<import("./pages/group-shirts/types").GroupShirtAccountEntry[]>('/group-shirts/account-entries'),
+  addGroupShirtAccountEntry: (entry: import("./pages/group-shirts/types").GroupShirtAccountEntryInput) => request<import("./pages/group-shirts/types").GroupShirtAccountEntry>('/group-shirts/account-entries', { method: 'POST', body: JSON.stringify(entry) }),
   groupShirtOrders: () => request<import("./pages/group-shirts/types").GroupShirtOrder[]>("/group-shirts"),
   createGroupShirtOrder: (input: import("./pages/group-shirts/types").GroupShirtInput) => request<import("./pages/group-shirts/types").GroupShirtOrder>("/group-shirts", { method: "POST", body: JSON.stringify(input) }),
   async adjustStock(id: string | number, direction: "increase" | "decrease", quantity: number) {
