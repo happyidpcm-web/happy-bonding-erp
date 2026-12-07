@@ -243,3 +243,9 @@
 .group-shirts .gs-orders-table .gs-status-cell .gs-order-time{overflow-wrap:normal;word-break:normal}
 .gs-mobile-column-label{display:none}
 @media(max-width:700px){.group-shirts .gs-orders-table{min-width:1200px}.group-shirts .gs-orders-table th,.group-shirts .gs-orders-table td{padding:12px 9px}.gs-desktop-column-label{display:none}.gs-mobile-column-label{display:inline}}
+.gs-production-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 18px}
+.group-shirts .gs-production-tabs>button{display:flex;justify-content:space-between;align-items:center;gap:16px;min-width:0;padding:14px 16px;text-align:left;border:1px solid #ead8b2;background:#fffdf8;color:#786247}
+.group-shirts .gs-production-tabs>button strong{color:#49351f;font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.group-shirts .gs-production-tabs>button.gs-production-tab-active{border-color:#c31332;background:#fff5f6;box-shadow:0 0 0 2px #f8dce1;color:#a9122c}
+.group-shirts .gs-production-tabs>button.gs-production-tab-active strong{color:#a9122c}
+@media(max-width:600px){.gs-production-tabs{grid-template-columns:1fr}.group-shirts .gs-production-tabs>button{padding:12px}}
