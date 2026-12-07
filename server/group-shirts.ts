@@ -132,7 +132,21 @@ groupShirtsRouter.get("/payments", async (req, res) => {
 
 groupShirtsRouter.get("/account-entries", async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
-  res.json(await db.groupShirtAccountEntry.findMany({ where: { organizationId: req.session!.organizationId, branchId }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }));
+  const organizationId = req.session!.organizationId;
+  const [entries, deliveredOrders] = await Promise.all([
+    db.groupShirtAccountEntry.findMany({ where: { organizationId, branchId }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }),
+    db.groupShirtOrder.findMany({ where: { organizationId, branchId, status: "DELIVERED" }, orderBy: [{ deliveredAt: "desc" }, { createdAt: "desc" }] }),
+  ]);
+  const orderAccountEntries = deliveredOrders.flatMap(order => {
+    const amounts = productionAmounts(order as unknown as GroupShirtInput);
+    const date = (order.deliveredAt ?? order.createdAt).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const shared = { recipient: "Delivered Group Shirt order", date, createdAt: order.deliveredAt ?? order.createdAt, note: `${order.groupName} · ${order.customerName}` };
+    return [
+      ...(amounts.production > 0 ? [{ id: `order-purchased-${order.id}`, type: "PURCHASED" as const, amount: amounts.production, ...shared }] : []),
+      ...(amounts.profit !== 0 ? [{ id: `order-profit-${order.id}`, type: "PROFIT" as const, amount: amounts.profit, ...shared }] : []),
+    ];
+  });
+  res.json([...entries, ...orderAccountEntries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime()));
 });
 
 groupShirtsRouter.post("/account-entries", requirePermission("sales.write"), async (req, res) => {
