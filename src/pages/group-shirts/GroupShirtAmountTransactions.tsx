@@ -27,11 +27,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [payments, setPayments] = useState<GroupShirtPayment[]>([]);
   const [accountEntries, setAccountEntries] = useState<GroupShirtAccountEntry[]>([]);
-  const [accountFormType, setAccountFormType] = useState<GroupShirtAccountType | null>(null);
-  const [accountAmount, setAccountAmount] = useState("");
-  const [accountRecipient, setAccountRecipient] = useState("");
-  const [accountDate, setAccountDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
-  const [accountNote, setAccountNote] = useState("");
+  const [selectedAccount, setSelectedAccount] = useState<GroupShirtAccountType | null>(null);
 
   async function saveEntry(event: React.FormEvent) {
     event.preventDefault();
@@ -60,21 +56,6 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     setSavingEntry(true); setError(""); setMessage("");
     try { setSummary(await api.deleteGroupShirtCashEntry(entry.id)); if (editingEntryId === entry.id) { setEditingEntryId(null); setEntryAmount(""); setDescription(""); } setMessage("Transaction deleted and totals recalculated."); }
     catch (err) { setError(err instanceof Error ? err.message : "Unable to delete transaction."); }
-    finally { setSavingEntry(false); }
-  }
-
-  async function saveAccountEntry(event: React.FormEvent) {
-    event.preventDefault();
-    if (!accountFormType || savingEntry) return;
-    const amount = Number(accountAmount);
-    if (!Number.isFinite(amount) || amount <= 0 || !accountRecipient.trim() || !accountDate) { setError("Enter a valid amount, recipient and date."); return; }
-    setSavingEntry(true); setError(""); setMessage("");
-    try {
-      const row = await api.addGroupShirtAccountEntry({ type: accountFormType, amount, recipient: accountRecipient.trim(), date: accountDate, note: accountNote.trim() });
-      setAccountEntries(entries => [row, ...entries]);
-      setAccountAmount(""); setAccountRecipient(""); setAccountNote(""); setAccountFormType(null);
-      setMessage("Account transaction saved.");
-    } catch (err) { setError(err instanceof Error ? err.message : "Unable to save account transaction."); }
     finally { setSavingEntry(false); }
   }
 
@@ -113,6 +94,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
   ] as const;
   const paymentTotals = payments.reduce((totals, payment) => ({ ...totals, [payment.method]: totals[payment.method] + payment.amount }), { CASH: 0, UPI: 0 });
   const accountTotals = accountEntries.reduce((totals, entry) => ({ ...totals, [entry.type]: totals[entry.type] + entry.amount }), { PROFIT: 0, PURCHASED: 0 });
+  const selectedAccountEntries = selectedAccount ? accountEntries.filter(entry => entry.type === selectedAccount) : [];
   const orderCollections = Array.from(payments.reduce((map, payment) => {
     const row = map.get(payment.orderId) || { orderId: payment.orderId, date: payment.date, order: payment.order, cash: 0, upi: 0 };
     row[payment.method === "CASH" ? "cash" : "upi"] += payment.amount;
@@ -178,14 +160,13 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
       </table></div>
     </section>}
     {activeSection === "delivered" && <section className="gs-delivered-ledger">
-      <div className="gs-list-toolbar"><div><h2>Profit &amp; purchased amount accounts</h2><span>Record who each amount was paid to.</span></div></div>
+      <div className="gs-list-toolbar"><div><h2>Profit &amp; purchased amount accounts</h2><span>Choose an account to view its delivered order transactions.</span></div></div>
       <div className="gs-account-cards">
-        <article><span>Profit Amount Account</span><strong>{money(accountTotals.PROFIT)}</strong><button type="button" onClick={() => { setAccountFormType("PROFIT"); setError(""); }}>+ Add transaction</button></article>
-        <article><span>Purchased Amount Account</span><strong>{money(accountTotals.PURCHASED)}</strong><button type="button" onClick={() => { setAccountFormType("PURCHASED"); setError(""); }}>+ Add transaction</button></article>
+        <button type="button" className="gs-account-card" aria-pressed={selectedAccount === "PROFIT"} onClick={() => setSelectedAccount("PROFIT")}><span>Profit Amount Account</span><strong>{money(accountTotals.PROFIT)}</strong><small>{accountEntries.filter(entry => entry.type === "PROFIT").length} transactions</small></button>
+        <button type="button" className="gs-account-card" aria-pressed={selectedAccount === "PURCHASED"} onClick={() => setSelectedAccount("PURCHASED")}><span>Purchased Amount Account</span><strong>{money(accountTotals.PURCHASED)}</strong><small>{accountEntries.filter(entry => entry.type === "PURCHASED").length} transactions</small></button>
       </div>
-      {accountFormType && <form className="gs-account-form" onSubmit={event => void saveAccountEntry(event)}><h3>{accountFormType === "PROFIT" ? "Profit Amount Account" : "Purchased Amount Account"}</h3><fieldset disabled={savingEntry}><label>Date<input type="date" required value={accountDate} onChange={event => setAccountDate(event.target.value)} /></label><label>Amount (₹)<input type="number" required min="0.01" step="0.01" value={accountAmount} onChange={event => setAccountAmount(event.target.value)} /></label><label>Paid to<input required maxLength={150} placeholder="Person or account name" value={accountRecipient} onChange={event => setAccountRecipient(event.target.value)} /></label><label>Details (optional)<input maxLength={500} placeholder="Payment purpose or reference" value={accountNote} onChange={event => setAccountNote(event.target.value)} /></label><div><button type="button" onClick={() => setAccountFormType(null)}>Cancel</button><button className="primary" type="submit">{savingEntry ? "Saving..." : "Save transaction"}</button></div></fieldset></form>}
-      <div className="gs-list-toolbar"><div><h2>Account transaction history</h2><span>{accountEntries.length} {accountEntries.length === 1 ? "entry" : "entries"}</span></div></div>
-      <div className="gs-table-wrap"><table className="gs-table"><thead><tr><th>Date</th><th>Account</th><th>Paid to</th><th>Details</th><th className="gs-number">Amount</th></tr></thead><tbody>{accountEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No account transactions yet.</td></tr> : accountEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "PROFIT" ? "Profit Amount Account" : "Purchased Amount Account"}</td><td>{entry.recipient}</td><td>{entry.note || "—"}</td><td className="gs-number">{money(entry.amount)}</td></tr>)}</tbody></table></div>
+      {selectedAccount && <><div className="gs-list-toolbar"><div><h2>{selectedAccount === "PROFIT" ? "Profit Amount Account" : "Purchased Amount Account"} transactions</h2><span>{selectedAccountEntries.length} {selectedAccountEntries.length === 1 ? "entry" : "entries"}</span></div></div>
+      <div className="gs-table-wrap"><table className="gs-table"><thead><tr><th>Date</th><th>Source</th><th>Order / customer</th><th>Details</th><th className="gs-number">Amount</th></tr></thead><tbody>{selectedAccountEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No delivered orders in this account yet.</td></tr> : selectedAccountEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.recipient}</td><td>{entry.note || "—"}</td><td>{selectedAccount === "PROFIT" ? "Shirt profit" : "Production cost"}</td><td className={`gs-number ${entry.amount < 0 ? "gs-loss-text" : "gs-profit-text"}`}>{money(entry.amount)}</td></tr>)}</tbody></table></div></>}
       <div className="gs-list-toolbar"><div><h2>Delivered order collections</h2><span>{orderCollections.length} {orderCollections.length === 1 ? "order" : "orders"}</span></div></div><div className="gs-delivery-summary"><article><span>Cash collected</span><strong>{money(paymentTotals.CASH)}</strong></article><article><span>UPI collected</span><strong>{money(paymentTotals.UPI)}</strong></article><article><span>Total collections</span><strong>{money(paymentTotals.CASH + paymentTotals.UPI)}</strong></article></div><div className="gs-table-wrap"><table className="gs-table"><thead><tr><th>Date</th><th>Order / event</th><th>Customer</th><th className="gs-number">Cash</th><th className="gs-number">UPI</th><th className="gs-number">Total received</th><th>Action</th></tr></thead><tbody>{orderCollections.length === 0 ? <tr><td colSpan={7} className="gs-empty-row">Delivered orders with recorded payments will appear here.</td></tr> : orderCollections.map(row => <tr key={row.orderId} className="gs-view-row" onClick={() => onViewOrder(row.orderId)}><td>{new Date(`${row.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td><strong>{row.order?.groupName}</strong></td><td>{row.order?.customerName}</td><td className="gs-number">{money(row.cash)}</td><td className="gs-number">{money(row.upi)}</td><td className="gs-number gs-profit-text">{money(row.cash + row.upi)}</td><td onClick={event => event.stopPropagation()}><button type="button" className="gs-edit-payment-button" onClick={() => onEditPayment(row.orderId)}><Pencil size={14} /> Edit payment</button></td></tr>)}</tbody></table></div>
     </section>}
   </section>;
