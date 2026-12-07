@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, IndianRupee, Landmark, MoreVertical, Package, Pencil, ReceiptText, TrendingUp, Trash2, WalletCards } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, IndianRupee, Landmark, MoreVertical, Package, Pencil, ReceiptText, TrendingUp, Trash2, WalletCards } from "lucide-react";
 import { useDismissibleDropdown } from "../../hooks/useDismissibleDropdown";
 import { api } from "../../api";
 import { money } from "../../data";
@@ -8,6 +8,7 @@ import "./hb-account.css";
 
 const emptySummary: HBAccountSummary = { openingAmount: 0, inwardAmount: 0, expenses: 0, availableAmount: 0, entries: [] };
 type DateFilter = "ALL" | "TODAY" | "YESTERDAY" | "THIS_WEEK" | "THIS_MONTH" | "CUSTOM";
+type AccountSection = "balance" | "sales" | "transactions";
 const indiaDateKey = (daysAgo = 0) => {
   const [year, month, day] = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day - daysAgo)).toISOString().slice(0, 10);
@@ -58,6 +59,7 @@ export function HBAccountTransactions() {
   const [description, setDescription] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [activeCard, setActiveCard] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<AccountSection | null>(null);
   const [historyDateFilter, setHistoryDateFilter] = useState<DateFilter>("ALL");
   const [historyFrom, setHistoryFrom] = useState("");
   const [historyTo, setHistoryTo] = useState("");
@@ -171,9 +173,19 @@ export function HBAccountTransactions() {
   return <section className="group-shirts gs-amount-page hb-account-page">
     <header className="gs-header"><div className="gs-heading-content"><span className="gs-heading-icon"><Landmark size={23} /></span><div><h1>HB Account Transactions</h1><p>Manage opening balance, money received and expenses for this branch.</p></div></div></header>
     {error && <div className="gs-error" role="alert">{error}</div>}{message && <div className="gs-success" role="status">{message}</div>}
+    {activeSection === null && <nav className="hb-account-section-grid" aria-label="HB account sections">
+      <button type="button" className="hb-account-section-card" onClick={() => setActiveSection("balance")}><span className="hb-account-section-icon"><Landmark size={20} /></span><span className="hb-account-section-copy"><strong>HB account balance</strong><small>Opening amount, inward, expenses and available balance.</small></span><ArrowRight size={17} /></button>
+      <button type="button" className="hb-account-section-card" onClick={() => setActiveSection("sales")}><span className="hb-account-section-icon hb-account-section-profit"><TrendingUp size={20} /></span><span className="hb-account-section-copy"><strong>Sales invoice performance</strong><small>Filter bill-wise profit and recorded sales cost by date.</small></span><ArrowRight size={17} /></button>
+      <button type="button" className="hb-account-section-card" onClick={() => setActiveSection("transactions")}><span className="hb-account-section-icon hb-account-section-ledger"><ReceiptText size={20} /></span><span className="hb-account-section-copy"><strong>HB account transactions</strong><small>Review, add and filter inward amounts and expenses.</small></span><ArrowRight size={17} /></button>
+    </nav>}
+    {activeSection !== null && <button type="button" className="gs-dashboard-back hb-account-back" onClick={() => setActiveSection(null)}><ArrowLeft size={15} /> Back to account sections</button>}
+    {activeSection === "balance" && <>
     <div className="hb-section-heading"><div><h2>HB account balance</h2><span>Overall branch balance</span></div></div>
     <section className="gs-opening-card" aria-label="Opening amount"><div><span>Opening amount</span><small>Starting HB account balance for this branch.</small></div><label><span className="sr-only">Opening amount</span><input type="number" min="0" max="100000000" step="0.01" value={openingAmount} disabled={loading || saving || savingEntry} onChange={event => setOpeningAmount(event.target.value)} /></label><button type="button" className="primary" disabled={loading || saving || savingEntry} onClick={() => void saveOpening()}>{saving ? "Saving…" : "Save opening amount"}</button></section>
-    <section className="gs-amount-summary" aria-label="HB account summary">{cards.map(([label, amount, Icon, tone]) => <button type="button" key={label} className={`gs-amount-card gs-amount-${tone}`} aria-pressed={activeCard === label} onClick={() => { setActiveCard(label); window.requestAnimationFrame(() => document.getElementById("hb-account-details")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}><Icon size={19} /><span>{label}</span><strong>{money(amount)}</strong></button>)}</section>
+    <section className="gs-amount-summary" aria-label="HB account summary">{cards.map(([label, amount, Icon, tone]) => <button type="button" key={label} className={`gs-amount-card gs-amount-${tone}`} aria-pressed={activeCard === label} onClick={() => { setActiveCard(label); setActiveSection("transactions"); window.requestAnimationFrame(() => document.getElementById("hb-account-details")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}><Icon size={19} /><span>{label}</span><strong>{money(amount)}</strong></button>)}</section>
+    <p className="gs-amount-note">Available amount = opening amount + inward transactions − expenses. Each amount is counted once.</p>
+    </>}
+    {activeSection === "sales" && <>
     <section className="hb-sales-performance" aria-label="Sales invoice performance">
       <header className="hb-sales-performance-heading">
         <div><h2>Sales invoice performance</h2><span>Bill-wise profit and recorded cost by invoice date</span></div>
@@ -184,7 +196,8 @@ export function HBAccountTransactions() {
         <article><div><Package size={18} /><span>Sales cost (recorded purchase cost)</span></div><strong>{billProfitLoading ? "Loading..." : billProfitTotals ? money(billProfitTotals.purchaseCost) : salesDateFilter === "CUSTOM" && (!salesFrom || !salesTo) ? "Select dates" : "Unavailable"}</strong><small>{billProfitTotals ? "Cost recorded across " + billProfitTotals.costInvoiceCount + " invoices" : "Cost recorded on sales invoices in the selected period"}</small></article>
       </div>
     </section>
-    <p className="gs-amount-note">Available amount = opening amount + inward transactions − expenses. Each amount is counted once.</p>
+    </>}
+    {activeSection === "transactions" && <>
     <section className="gs-cash-section" id="hb-account-details" aria-label="HB account transactions">
       <div className="gs-list-toolbar"><div><h2>{activeCard ? activeCard + " details" : "HB account transactions"}</h2><span>{visibleCount} {visibleCount === 1 ? "entry" : "entries"}</span></div><div className="hb-account-toolbar-actions"><AccountDateFilters value={historyDateFilter} onChange={setHistoryDateFilter} from={historyFrom} to={historyTo} onFromChange={setHistoryFrom} onToChange={setHistoryTo} label="Filter HB transactions by date" />{activeCard && <button type="button" onClick={() => setActiveCard(null)}>Show all transactions</button>}<button type="button" className="hb-entry-form-toggle" aria-expanded={entryFormOpen} onClick={() => setEntryFormOpen(!entryFormOpen)}>{entryFormOpen ? "Hide entry form" : "Add transaction"}</button></div></div>
       {entryFormOpen && <form className="gs-cash-form hb-account-form" onSubmit={event => void saveEntry(event)}><fieldset disabled={loading || saving || savingEntry}><div className="gs-cash-kind" role="group" aria-label="Transaction type"><button type="button" aria-pressed={entryType === "INWARD"} onClick={() => setEntryType("INWARD")}>+ Amount inward</button><button type="button" aria-pressed={entryType === "EXPENSE"} onClick={() => setEntryType("EXPENSE")}>- Expense</button></div><div className="gs-cash-fields"><label>Date<input type="date" required value={entryDate} onChange={event => setEntryDate(event.target.value)} /></label><label>Amount (INR)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label><label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Cash received, owner funds" : "e.g. Rent, transport or other expense"} value={description} onChange={event => setDescription(event.target.value)} /></label><button className="primary" type="submit">{savingEntry ? "Saving..." : editingId ? "Update transaction" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>{editingId && <button type="button" disabled={savingEntry} onClick={() => { setEditingId(null); setEntryAmount(""); setDescription(""); }}>Cancel edit</button>}</div><p className="gs-cash-help">{entryType === "INWARD" ? "This receipt will be added to the available amount." : "This expense will be deducted from the available amount."}</p></fieldset></form>}
@@ -192,5 +205,6 @@ export function HBAccountTransactions() {
         {loading ? <tr><td colSpan={5} className="gs-empty-row">Loading transactions…</td></tr> : visibleCount === 0 ? <tr><td colSpan={5} className="gs-empty-row">{activeCard ? `No ${activeCard.toLowerCase()} transactions yet.` : "No HB account transactions yet."}</td></tr> : <>{showOpening && <tr><td>—</td><td>Opening amount</td><td>Starting HB account balance</td><td className="gs-number gs-profit-text">+{money(summary.openingAmount)}</td><td>—</td></tr>}{visibleEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Expense"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td><td><EntryActions entry={entry} busy={savingEntry} onEdit={editEntry} onDelete={item => void deleteEntry(item)} /></td></tr>)}</>}
       </tbody></table></div>
     </section>
+    </>}
   </section>;
 }
