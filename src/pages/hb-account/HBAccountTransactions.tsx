@@ -12,6 +12,17 @@ const indiaDateKey = (daysAgo = 0) => {
   const [year, month, day] = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day - daysAgo)).toISOString().slice(0, 10);
 };
+const dateFilterOptions: [DateFilter, string][] = [["ALL", "All"], ["TODAY", "Today"], ["YESTERDAY", "Yesterday"], ["THIS_WEEK", "This week"], ["THIS_MONTH", "This month"], ["CUSTOM", "Date range"]];
+
+function AccountDateFilters({ value, onChange, from, to, onFromChange, onToChange, label }: {
+  value: DateFilter; onChange: (value: DateFilter) => void; from: string; to: string;
+  onFromChange: (value: string) => void; onToChange: (value: string) => void; label: string;
+}) {
+  return <div className="hb-account-date-filter" aria-label={label}>
+    <div className="hb-account-date-presets" role="group" aria-label={label}>{dateFilterOptions.map(([filter, title]) => <button key={filter} type="button" aria-pressed={value === filter} onClick={() => onChange(filter)}>{title}</button>)}</div>
+    {value === "CUSTOM" && <div className="hb-account-custom-dates"><label>From<input type="date" value={from} max={to || undefined} onChange={event => onFromChange(event.target.value)} /></label><label>To<input type="date" value={to} min={from || undefined} onChange={event => onToChange(event.target.value)} /></label></div>}
+  </div>;
+}
 
 function EntryActions({ entry, busy, onEdit, onDelete }: { entry: HBAccountEntry; busy: boolean; onEdit: (entry: HBAccountEntry) => void; onDelete: (entry: HBAccountEntry) => void }) {
   const [open, setOpen] = useState(false);
@@ -47,9 +58,13 @@ export function HBAccountTransactions() {
   const [description, setDescription] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [activeCard, setActiveCard] = useState<string | null>(null);
-  const [dateFilter, setDateFilter] = useState<DateFilter>("ALL");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
+  const [historyDateFilter, setHistoryDateFilter] = useState<DateFilter>("ALL");
+  const [historyFrom, setHistoryFrom] = useState("");
+  const [historyTo, setHistoryTo] = useState("");
+  const [salesDateFilter, setSalesDateFilter] = useState<DateFilter>("ALL");
+  const [salesFrom, setSalesFrom] = useState("");
+  const [salesTo, setSalesTo] = useState("");
+  const [entryFormOpen, setEntryFormOpen] = useState(true);
   const [billProfitTotals, setBillProfitTotals] = useState<{ profit: number; purchaseCost: number; invoiceCount: number; costInvoiceCount: number } | null>(null);
   const [billProfitLoading, setBillProfitLoading] = useState(false);
   const [error, setError] = useState("");
@@ -63,15 +78,15 @@ export function HBAccountTransactions() {
   }
   useEffect(() => { void load(); }, []);
 
-  const reportFilter = ({ ALL: "All", TODAY: "Today", YESTERDAY: "Yesterday", THIS_WEEK: "This Week", THIS_MONTH: "This Month", CUSTOM: "Custom Range" } as const)[dateFilter];
+  const reportFilter = ({ ALL: "All", TODAY: "Today", YESTERDAY: "Yesterday", THIS_WEEK: "This Week", THIS_MONTH: "This Month", CUSTOM: "Custom Range" } as const)[salesDateFilter];
   useEffect(() => {
     let active = true;
-    if (dateFilter === "CUSTOM" && (!customFrom || !customTo)) {
+    if (salesDateFilter === "CUSTOM" && (!salesFrom || !salesTo)) {
       setBillProfitTotals(null); setBillProfitLoading(false);
       return () => { active = false; };
     }
     setBillProfitLoading(true);
-    api.reportTable("bill-profit", reportFilter, { from: customFrom, to: customTo }).then(result => {
+    api.reportTable("bill-profit", reportFilter, { from: salesFrom, to: salesTo }).then(result => {
       if (!active) return;
       const profitRows = result.rows.filter(row => typeof row["Gross Profit"] === "number");
       const costRows = result.rows.filter(row => typeof row["Recorded Cost"] === "number");
@@ -84,7 +99,7 @@ export function HBAccountTransactions() {
     }).catch(() => { if (active) setBillProfitTotals(null); })
       .finally(() => { if (active) setBillProfitLoading(false); });
     return () => { active = false; };
-  }, [reportFilter, dateFilter, customFrom, customTo]);
+  }, [reportFilter, salesDateFilter, salesFrom, salesTo]);
 
   async function saveOpening() {
     const amount = Number(openingAmount);
@@ -111,6 +126,7 @@ export function HBAccountTransactions() {
   }
 
   function editEntry(entry: HBAccountEntry) {
+    setEntryFormOpen(true);
     setEditingId(entry.id); setEntryType(entry.type); setEntryAmount(String(entry.amount)); setEntryDate(entry.date); setDescription(entry.description); setError(""); setMessage("");
     document.querySelector(".hb-account-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
@@ -141,26 +157,37 @@ export function HBAccountTransactions() {
   const [, currentMonth] = today.split("-").map(Number);
   const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), currentMonth, 0)).toISOString().slice(0, 10);
   const matchesDateFilter = (date: string) => {
-    if (dateFilter === "TODAY") return date === today;
-    if (dateFilter === "YESTERDAY") return date === yesterday;
-    if (dateFilter === "THIS_WEEK") return date >= weekStart && date <= weekEnd;
-    if (dateFilter === "THIS_MONTH") return date >= monthStart && date <= monthEnd;
-    if (dateFilter === "CUSTOM") return (!customFrom || date >= customFrom) && (!customTo || date <= customTo);
+    if (historyDateFilter === "TODAY") return date === today;
+    if (historyDateFilter === "YESTERDAY") return date === yesterday;
+    if (historyDateFilter === "THIS_WEEK") return date >= weekStart && date <= weekEnd;
+    if (historyDateFilter === "THIS_MONTH") return date >= monthStart && date <= monthEnd;
+    if (historyDateFilter === "CUSTOM") return (!historyFrom || date >= historyFrom) && (!historyTo || date <= historyTo);
     return true;
   };
   const visibleEntries = summary.entries.filter(entry => (!activeCard || activeCard === "Available amount" || activeCard === (entry.type === "INWARD" ? "Amount inward" : "Expenses")) && matchesDateFilter(entry.date));
-  const showOpening = dateFilter === "ALL" && summary.openingAmount > 0 && (!activeCard || activeCard === "Opening amount" || activeCard === "Available amount");
+  const showOpening = historyDateFilter === "ALL" && summary.openingAmount > 0 && (!activeCard || activeCard === "Opening amount" || activeCard === "Available amount");
   const visibleCount = visibleEntries.length + (showOpening ? 1 : 0);
 
   return <section className="group-shirts gs-amount-page hb-account-page">
     <header className="gs-header"><div className="gs-heading-content"><span className="gs-heading-icon"><Landmark size={23} /></span><div><h1>HB Account Transactions</h1><p>Manage opening balance, money received and expenses for this branch.</p></div></div></header>
     {error && <div className="gs-error" role="alert">{error}</div>}{message && <div className="gs-success" role="status">{message}</div>}
+    <div className="hb-section-heading"><div><h2>HB account balance</h2><span>Overall branch balance</span></div></div>
     <section className="gs-opening-card" aria-label="Opening amount"><div><span>Opening amount</span><small>Starting HB account balance for this branch.</small></div><label><span className="sr-only">Opening amount</span><input type="number" min="0" max="100000000" step="0.01" value={openingAmount} disabled={loading || saving || savingEntry} onChange={event => setOpeningAmount(event.target.value)} /></label><button type="button" className="primary" disabled={loading || saving || savingEntry} onClick={() => void saveOpening()}>{saving ? "Saving…" : "Save opening amount"}</button></section>
     <section className="gs-amount-summary" aria-label="HB account summary">{cards.map(([label, amount, Icon, tone]) => <button type="button" key={label} className={`gs-amount-card gs-amount-${tone}`} aria-pressed={activeCard === label} onClick={() => { setActiveCard(label); window.requestAnimationFrame(() => document.getElementById("hb-account-details")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}><Icon size={19} /><span>{label}</span><strong>{money(amount)}</strong></button>)}</section>
-    <section className="hb-sales-profit-summary" aria-label="Sales invoice profit and purchase cost for selected period"><article><div><TrendingUp size={18} /><span>Bill-wise profit</span></div><strong>{billProfitLoading ? "Loading…" : billProfitTotals ? money(billProfitTotals.profit) : dateFilter === "CUSTOM" && (!customFrom || !customTo) ? "Select dates" : "Unavailable"}</strong><small>{billProfitTotals ? `Across ${billProfitTotals.invoiceCount} invoices with recorded costs` : "From sales invoices in the selected date range"}</small></article><article><div><Package size={18} /><span>Purchased amount (bill cost)</span></div><strong>{billProfitLoading ? "Loading…" : billProfitTotals ? money(billProfitTotals.purchaseCost) : dateFilter === "CUSTOM" && (!customFrom || !customTo) ? "Select dates" : "Unavailable"}</strong><small>{billProfitTotals ? `Recorded cost across ${billProfitTotals.costInvoiceCount} invoices` : "Cost recorded on sales invoices in the selected date range"}</small></article></section>
+    <section className="hb-sales-performance" aria-label="Sales invoice performance">
+      <header className="hb-sales-performance-heading">
+        <div><h2>Sales invoice performance</h2><span>Bill-wise profit and recorded cost by invoice date</span></div>
+        <AccountDateFilters value={salesDateFilter} onChange={setSalesDateFilter} from={salesFrom} to={salesTo} onFromChange={setSalesFrom} onToChange={setSalesTo} label="Filter sales invoices by date" />
+      </header>
+      <div className="hb-sales-profit-summary">
+        <article><div><TrendingUp size={18} /><span>Bill-wise profit</span></div><strong>{billProfitLoading ? "Loading..." : billProfitTotals ? money(billProfitTotals.profit) : salesDateFilter === "CUSTOM" && (!salesFrom || !salesTo) ? "Select dates" : "Unavailable"}</strong><small>{billProfitTotals ? "Across " + billProfitTotals.invoiceCount + " invoices with recorded costs" : "Gross profit on invoices in the selected period"}</small></article>
+        <article><div><Package size={18} /><span>Sales cost (recorded purchase cost)</span></div><strong>{billProfitLoading ? "Loading..." : billProfitTotals ? money(billProfitTotals.purchaseCost) : salesDateFilter === "CUSTOM" && (!salesFrom || !salesTo) ? "Select dates" : "Unavailable"}</strong><small>{billProfitTotals ? "Cost recorded across " + billProfitTotals.costInvoiceCount + " invoices" : "Cost recorded on sales invoices in the selected period"}</small></article>
+      </div>
+    </section>
     <p className="gs-amount-note">Available amount = opening amount + inward transactions − expenses. Each amount is counted once.</p>
-    <section className="gs-cash-section" id="hb-account-details" aria-label="HB account transactions"><div className="gs-list-toolbar"><div><h2>{activeCard ? `${activeCard} details` : "HB account transactions"}</h2><span>{visibleCount} {visibleCount === 1 ? "entry" : "entries"}</span></div><div className="hb-account-toolbar-actions"><div className="hb-account-date-presets" role="group" aria-label="Filter transactions by date">{([ ["ALL", "All"], ["TODAY", "Today"], ["YESTERDAY", "Yesterday"], ["THIS_WEEK", "This week"], ["THIS_MONTH", "This month"], ["CUSTOM", "Date range"] ] as [DateFilter, string][]).map(([value, label]) => <button key={value} type="button" aria-pressed={dateFilter === value} onClick={() => setDateFilter(value)}>{label}</button>)}</div>{activeCard && <button type="button" onClick={() => setActiveCard(null)}>Show all transactions</button>}{dateFilter === "CUSTOM" && <div className="hb-account-custom-dates"><label>From<input type="date" value={customFrom} max={customTo || undefined} onChange={event => setCustomFrom(event.target.value)} /></label><label>To<input type="date" value={customTo} min={customFrom || undefined} onChange={event => setCustomTo(event.target.value)} /></label></div>}</div></div>
-      <form className="gs-cash-form hb-account-form" onSubmit={event => void saveEntry(event)}><fieldset disabled={loading || saving || savingEntry}><div className="gs-cash-kind" role="group" aria-label="Transaction type"><button type="button" aria-pressed={entryType === "INWARD"} onClick={() => setEntryType("INWARD")}>+ Amount inward</button><button type="button" aria-pressed={entryType === "EXPENSE"} onClick={() => setEntryType("EXPENSE")}>− Expense</button></div><div className="gs-cash-fields"><label>Date<input type="date" required value={entryDate} onChange={event => setEntryDate(event.target.value)} /></label><label>Amount (₹)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label><label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Cash received, owner funds" : "e.g. Rent, transport or other expense"} value={description} onChange={event => setDescription(event.target.value)} /></label><button className="primary" type="submit">{savingEntry ? "Saving…" : editingId ? "Update transaction" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>{editingId && <button type="button" disabled={savingEntry} onClick={() => { setEditingId(null); setEntryAmount(""); setDescription(""); }}>Cancel edit</button>}</div><p className="gs-cash-help">{entryType === "INWARD" ? "This receipt will be added to the available amount." : "This expense will be deducted from the available amount."}</p></fieldset></form>
+    <section className="gs-cash-section" id="hb-account-details" aria-label="HB account transactions">
+      <div className="gs-list-toolbar"><div><h2>{activeCard ? activeCard + " details" : "HB account transactions"}</h2><span>{visibleCount} {visibleCount === 1 ? "entry" : "entries"}</span></div><div className="hb-account-toolbar-actions"><AccountDateFilters value={historyDateFilter} onChange={setHistoryDateFilter} from={historyFrom} to={historyTo} onFromChange={setHistoryFrom} onToChange={setHistoryTo} label="Filter HB transactions by date" />{activeCard && <button type="button" onClick={() => setActiveCard(null)}>Show all transactions</button>}<button type="button" className="hb-entry-form-toggle" aria-expanded={entryFormOpen} onClick={() => setEntryFormOpen(!entryFormOpen)}>{entryFormOpen ? "Hide entry form" : "Add transaction"}</button></div></div>
+      {entryFormOpen && <form className="gs-cash-form hb-account-form" onSubmit={event => void saveEntry(event)}><fieldset disabled={loading || saving || savingEntry}><div className="gs-cash-kind" role="group" aria-label="Transaction type"><button type="button" aria-pressed={entryType === "INWARD"} onClick={() => setEntryType("INWARD")}>+ Amount inward</button><button type="button" aria-pressed={entryType === "EXPENSE"} onClick={() => setEntryType("EXPENSE")}>- Expense</button></div><div className="gs-cash-fields"><label>Date<input type="date" required value={entryDate} onChange={event => setEntryDate(event.target.value)} /></label><label>Amount (INR)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label><label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Cash received, owner funds" : "e.g. Rent, transport or other expense"} value={description} onChange={event => setDescription(event.target.value)} /></label><button className="primary" type="submit">{savingEntry ? "Saving..." : editingId ? "Update transaction" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>{editingId && <button type="button" disabled={savingEntry} onClick={() => { setEditingId(null); setEntryAmount(""); setDescription(""); }}>Cancel edit</button>}</div><p className="gs-cash-help">{entryType === "INWARD" ? "This receipt will be added to the available amount." : "This expense will be deducted from the available amount."}</p></fieldset></form>}
       <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Description</th><th className="gs-number">Amount</th><th aria-label="Actions"></th></tr></thead><tbody>
         {loading ? <tr><td colSpan={5} className="gs-empty-row">Loading transactions…</td></tr> : visibleCount === 0 ? <tr><td colSpan={5} className="gs-empty-row">{activeCard ? `No ${activeCard.toLowerCase()} transactions yet.` : "No HB account transactions yet."}</td></tr> : <>{showOpening && <tr><td>—</td><td>Opening amount</td><td>Starting HB account balance</td><td className="gs-number gs-profit-text">+{money(summary.openingAmount)}</td><td>—</td></tr>}{visibleEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Expense"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td><td><EntryActions entry={entry} busy={savingEntry} onEdit={editEntry} onDelete={item => void deleteEntry(item)} /></td></tr>)}</>}
       </tbody></table></div>
