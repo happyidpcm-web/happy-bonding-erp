@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, IndianRupee, Landmark, Pencil, ReceiptText, Scissors, Shirt, Trash2, WalletCards } from "lucide-react";
+import { ArrowLeft, IndianRupee, Landmark, Pencil, ReceiptText, Scissors, Shirt, WalletCards } from "lucide-react";
 import { api } from "../../api";
 import { money } from "../../data";
-import { normalizedStatus, statusLabel, type GroupShirtOrder, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtAccountEntry, type GroupShirtAccountType } from "./types";
+import { normalizedStatus, orderAmounts, statusLabel, type GroupShirtOrder, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtAccountEntry } from "./types";
 import "./group-shirts.css";
 
 const emptySummary: GroupShirtAmountSummary = {
   amountInward: 0, otherExpenses: 0, cashEntries: [],
+  manualInward: 0, customerCollections: 0, customerCash: 0, customerUpi: 0, manualExpenses: 0, paidProductionExpenses: 0,
   openingAmount: 0, availableAmount: 0, fabricPurchase: 0, vestiPurchase: 0,
-  stitching: 0, productionCost: 0, shirtProfit: 0, transactions: [],
+  stitching: 0, otherProduction: 0, productionCost: 0, shirtProfit: 0, transactions: [],
 };
 
 export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPayment, activeSection, onSectionChange }: { onBack: () => void; onViewOrder: (id: string) => void; onEditPayment: (id: string) => void; activeSection: "cash" | "production" | "delivered" | null; onSectionChange: (section: "cash" | "production" | "delivered" | null) => void }) {
@@ -24,10 +25,13 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
   const [entryDate, setEntryDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
   const [description, setDescription] = useState("");
   const [savingEntry, setSavingEntry] = useState(false);
-  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [payments, setPayments] = useState<GroupShirtPayment[]>([]);
   const [accountEntries, setAccountEntries] = useState<GroupShirtAccountEntry[]>([]);
-  const [selectedAccount, setSelectedAccount] = useState<GroupShirtAccountType | null>(null);
+  const [selectedAccount, setSelectedAccount] = useState<"PROFIT" | "PURCHASED">("PROFIT");
+  const [collectionSearch, setCollectionSearch] = useState("");
+  const [collectionFrom, setCollectionFrom] = useState("");
+  const [collectionTo, setCollectionTo] = useState("");
+  const [collectionMethod, setCollectionMethod] = useState("ALL");
 
   async function saveEntry(event: React.FormEvent) {
     event.preventDefault();
@@ -38,24 +42,10 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     }
     setSavingEntry(true); setError(""); setMessage("");
     try {
-      const payload = { type: entryType, amount, date: entryDate, description: description.trim() };
-      setSummary(editingEntryId ? await api.updateGroupShirtCashEntry(editingEntryId, payload) : await api.addGroupShirtCashEntry(payload));
-      setEntryAmount(""); setDescription(""); setEditingEntryId(null);
-      setMessage(editingEntryId ? "Transaction updated and totals recalculated." : entryType === "INWARD" ? "Amount inward saved and added to available amount." : "Other expense saved and deducted from available amount.");
+      setSummary(await api.addGroupShirtCashEntry({ type: entryType, amount, date: entryDate, description: description.trim() }));
+      setEntryAmount(""); setDescription("");
+      setMessage(entryType === "INWARD" ? "Amount inward saved and added to available amount." : "Other expense saved and deducted from available amount.");
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to save entry."); }
-    finally { setSavingEntry(false); }
-  }
-
-  function editEntry(entry: GroupShirtAmountSummary["cashEntries"][number]) {
-    setEditingEntryId(entry.id); setEntryType(entry.type); setEntryAmount(String(entry.amount)); setEntryDate(entry.date); setDescription(entry.description); setError(""); setMessage("");
-    document.querySelector(".gs-cash-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-
-  async function deleteEntry(entry: GroupShirtAmountSummary["cashEntries"][number]) {
-    if (!window.confirm(`Delete this transaction (${money(entry.amount)} — ${entry.description})?`)) return;
-    setSavingEntry(true); setError(""); setMessage("");
-    try { setSummary(await api.deleteGroupShirtCashEntry(entry.id)); if (editingEntryId === entry.id) { setEditingEntryId(null); setEntryAmount(""); setDescription(""); } setMessage("Transaction deleted and totals recalculated."); }
-    catch (err) { setError(err instanceof Error ? err.message : "Unable to delete transaction."); }
     finally { setSavingEntry(false); }
   }
 
@@ -92,16 +82,43 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     ["Stitching", summary.stitching, Scissors, "expense"],
     ["Shirt profit", summary.shirtProfit, IndianRupee, summary.shirtProfit < 0 ? "loss" : "profit"],
   ] as const;
-  const paymentTotals = payments.reduce((totals, payment) => ({ ...totals, [payment.method]: totals[payment.method] + payment.amount }), { CASH: 0, UPI: 0 });
-  const accountTotals = accountEntries.reduce((totals, entry) => ({ ...totals, [entry.type]: totals[entry.type] + entry.amount }), { PROFIT: 0, PURCHASED: 0 });
-  const selectedAccountEntries = selectedAccount ? accountEntries.filter(entry => entry.type === selectedAccount) : [];
-  const orderCollections = Array.from(payments.reduce((map, payment) => {
-    const row = map.get(payment.orderId) || { orderId: payment.orderId, date: payment.date, order: payment.order, cash: 0, upi: 0 };
-    row[payment.method === "CASH" ? "cash" : "upi"] += payment.amount;
+  const paymentTotals = payments.filter(payment => !payment.voidedAt).reduce((totals, payment) => { if (payment.method === "CASH" || payment.method === "UPI" || payment.method === "UNKNOWN") totals[payment.method] += payment.amount; return totals; }, { CASH: 0, UPI: 0, UNKNOWN: 0 });
+  const accountTotals = accountEntries.reduce((totals, entry) => ({ ...totals, [entry.type]: totals[entry.type] + (entry.direction === "DEBIT" ? -entry.amount : entry.amount) }), { PROFIT: 0, PURCHASED: 0 });
+  const selectedAccountEntries = accountEntries.filter(entry => entry.type === selectedAccount);
+  const orderCollections = Array.from(payments.filter(payment => !payment.voidedAt).reduce((map, payment) => {
+    const row = map.get(payment.orderId) || { orderId: payment.orderId, date: payment.date, order: payment.order, advanceCash: 0, advanceUpi: 0, cash: 0, upi: 0, unknown: 0 };
+    if (payment.kind === "ADVANCE" && payment.method === "CASH") row.advanceCash += payment.amount;
+    else if (payment.kind === "ADVANCE" && payment.method === "UPI") row.advanceUpi += payment.amount;
+    else if (payment.kind === "ADVANCE") row.unknown += payment.amount;
+    else if (payment.method === "CASH") row.cash += payment.amount;
+    else if (payment.method === "UPI") row.upi += payment.amount;
+    else row.unknown += payment.amount;
     if (payment.date > row.date) row.date = payment.date;
     if (!row.order && payment.order) row.order = payment.order;
     map.set(payment.orderId, row); return map;
-  }, new Map<string, { orderId: string; date: string; order?: GroupShirtPayment["order"]; cash: number; upi: number }>()).values());
+  }, new Map<string, { orderId: string; date: string; order?: GroupShirtPayment["order"]; advanceCash: number; advanceUpi: number; cash: number; upi: number; unknown: number }>()).values());
+  const visibleCollections = orderCollections.filter(row => {
+    const order = orders.find(item => item.id === row.orderId);
+    const searchText = `${row.order?.orderNumber || order?.orderNumber || ""} ${row.order?.groupName || order?.groupName || ""} ${row.order?.customerName || order?.customerName || ""} ${row.order?.phone || order?.phone || ""}`.toLowerCase();
+    const hasCash = row.advanceCash + row.cash > 0;
+    const hasUpi = row.advanceUpi + row.upi > 0;
+    return (!collectionSearch || searchText.includes(collectionSearch.toLowerCase()))
+      && (!collectionFrom || row.date >= collectionFrom) && (!collectionTo || row.date <= collectionTo)
+      && (collectionMethod === "ALL" || collectionMethod === "CASH" && hasCash || collectionMethod === "UPI" && hasUpi || collectionMethod === "UNKNOWN" && row.unknown > 0);
+  });
+  const visiblePayments = payments.filter(payment => {
+    if (payment.voidedAt) return false;
+    const order = payment.order || orders.find(item => item.id === payment.orderId);
+    const searchText = `${order?.orderNumber || ""} ${order?.groupName || ""} ${order?.customerName || ""} ${order?.phone || ""}`.toLowerCase();
+    const date = payment.date.slice(0, 10);
+    return (!collectionSearch || searchText.includes(collectionSearch.toLowerCase()))
+      && (!collectionFrom || date >= collectionFrom) && (!collectionTo || date <= collectionTo)
+      && (collectionMethod === "ALL" || collectionMethod === payment.method);
+  });
+  const visiblePaymentTotals = visiblePayments.reduce((totals, payment) => {
+    if (payment.method === "CASH" || payment.method === "UPI" || payment.method === "UNKNOWN") totals[payment.method] += payment.amount;
+    return totals;
+  }, { CASH: 0, UPI: 0, UNKNOWN: 0 });
 
   return <section className="group-shirts gs-amount-page">
     <button type="button" className="gs-dashboard-back" onClick={onBack}><ArrowLeft size={16} /> Back to Group Shirts</button>
@@ -126,8 +143,8 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     {activeSection === null && <nav className="gs-amount-nav" aria-label="Choose amount transaction type">
       {([
         { id: "cash", title: "Amount Inward & Expenses", description: "Add or review inward amounts and other expenses.", icon: IndianRupee },
-        { id: "production", title: "Production Transactions", description: "Review fabric, vesti, stitching costs and profit by order.", icon: Shirt },
-        { id: "delivered", title: "Delivered Order Collections", description: "Review and edit delivered order Cash and UPI payments.", icon: ReceiptText },
+        { id: "production", title: "Production Cost & Profit", description: "Review costs, profit and automatic account postings by order.", icon: Shirt },
+        { id: "delivered", title: "Customer Collections & Advances", description: "Review order advances and Cash / UPI collections.", icon: ReceiptText },
       ] as const).map(({ id, title, description, icon: Icon }) => <button type="button" key={id} aria-pressed={activeSection === id} className={`gs-amount-nav-card ${activeSection === id ? "gs-amount-nav-active" : ""}`} onClick={() => onSectionChange(id)}><Icon size={20} /><span><strong>{title}</strong><small>{description}</small></span><span className="gs-amount-nav-open">{activeSection === id ? "Showing" : "Open"}</span></button>)}
     </nav>}
 
@@ -143,31 +160,31 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
             <label>Date<input type="date" required value={entryDate} onChange={event => setEntryDate(event.target.value)} /></label>
             <label>Amount (₹)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label>
             <label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Additional funds from owner" : "e.g. Packing, travel or other expenses"} value={description} onChange={event => setDescription(event.target.value)} /></label>
-            <button className="primary" type="submit">{savingEntry ? "Saving…" : editingEntryId ? "Update transaction" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
-            {editingEntryId && <button type="button" disabled={savingEntry} onClick={() => { setEditingEntryId(null); setEntryAmount(""); setDescription(""); }}>Cancel edit</button>}
+            <button className="primary" type="submit">{savingEntry ? "Saving…" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
           </div>
           <p className="gs-cash-help">{entryType === "INWARD" ? "This amount will be added to the available amount." : "This amount will be deducted from the available amount. Enter only expenses not already included in production costs."}</p>
         </fieldset>
       </form>
-      <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Description</th><th className="gs-number">Amount</th><th>Actions</th></tr></thead>
-        <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : summary.cashEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No inward or other expense entries yet.</td></tr> : summary.cashEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Other expense"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td><td><button type="button" aria-label="Edit transaction" onClick={() => editEntry(entry)}><Pencil size={15} /></button> <button type="button" aria-label="Delete transaction" disabled={savingEntry} onClick={() => void deleteEntry(entry)}><Trash2 size={15} /></button></td></tr>)}</tbody>
+      <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Source / order</th><th>Description</th><th className="gs-number">Amount</th></tr></thead>
+        <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : summary.cashEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No inward or other expense entries yet.</td></tr> : summary.cashEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Other expense"}<small>{entry.method || ""}</small></td><td>{entry.source === "ORDER" ? <><strong>{entry.orderNumber || "Group Shirt order"}</strong><small>{entry.customerName}</small></> : "Manual entry"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td></tr>)}</tbody>
       </table></div>
     </section>}
 
-    {activeSection === "production" && <section className="gs-transaction-section"><div className="gs-list-toolbar"><div><h2>Production Transactions</h2><span>{summary.transactions.length} {summary.transactions.length === 1 ? "order" : "orders"}</span></div><strong>Total production cost: {money(summary.productionCost)}</strong></div>
-      <div className="gs-table-wrap"><table className="gs-table gs-transaction-table"><thead><tr><th>Date</th><th>Order</th><th>Fabric</th><th>Vesti</th><th>Stitching</th><th>Cost</th><th>Profit</th><th>Status</th></tr></thead>
-        <tbody>{loading ? <tr><td colSpan={8} className="gs-empty-row">Loading transactions…</td></tr> : summary.transactions.length === 0 ? <tr><td colSpan={8} className="gs-empty-row">No Group Shirt order costs yet.</td></tr> : summary.transactions.map(row => <tr key={row.id} className="gs-view-row" tabIndex={0} role="button" aria-label={`View ${row.groupName} order`} onClick={() => onViewOrder(row.id)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onViewOrder(row.id); } }}><td>{new Date(row.createdAt).toLocaleDateString("en-IN")}</td><td><strong>{row.groupName}</strong><small>{row.customerName}</small><small className="gs-transaction-mobile-date">{new Date(row.createdAt).toLocaleDateString("en-IN")}</small></td><td className="gs-number">{money(row.fabricPurchase)}</td><td className="gs-number">{money(row.vestiPurchase)}</td><td className="gs-number">{money(row.stitching)}</td><td className="gs-number gs-due">{money(row.productionCost)}</td><td className={`gs-number ${row.shirtProfit < 0 ? "gs-loss-text" : "gs-profit-text"}`}>{money(row.shirtProfit)}</td><td className="gs-transaction-status">{(() => { const status = orders.find(order => order.id === row.id)?.status; return status ? <span className={`gs-status-badge gs-status-${normalizedStatus(status).toLowerCase()}`}>{statusLabel(status)}</span> : <span>Unavailable</span>; })()}</td></tr>)}</tbody>
+    {activeSection === "production" && <section className="gs-transaction-section"><div className="gs-list-toolbar"><div><h2>Production Cost &amp; Profit</h2><span>{summary.transactions.length} {summary.transactions.length === 1 ? "order" : "orders"}</span></div><strong>Total production cost: {money(summary.productionCost)}</strong></div>
+      <div className="gs-table-wrap"><table className="gs-table gs-transaction-table"><thead><tr><th>Date</th><th>Order / customer</th><th>Fabric</th><th>Vesti</th><th>Stitching</th><th>Other</th><th>Total cost</th><th>Net profit</th><th>Status</th></tr></thead>
+        <tbody>{loading ? <tr><td colSpan={9} className="gs-empty-row">Loading transactions…</td></tr> : summary.transactions.length === 0 ? <tr><td colSpan={9} className="gs-empty-row">No Group Shirt order costs yet.</td></tr> : summary.transactions.map(row => <tr key={row.id} className="gs-view-row" tabIndex={0} role="button" aria-label={`View ${row.groupName} order`} onClick={() => onViewOrder(row.id)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onViewOrder(row.id); } }}><td>{new Date(row.createdAt).toLocaleDateString("en-IN")}</td><td><strong>{row.orderNumber}</strong><small>{row.groupName} · {row.customerName}</small></td><td className="gs-number">{money(row.fabricPurchase)}</td><td className="gs-number">{money(row.vestiPurchase)}</td><td className="gs-number">{money(row.stitching)}</td><td className="gs-number">{money(row.otherProduction)}</td><td className="gs-number gs-due">{money(row.productionCost)}</td><td className={`gs-number ${row.shirtProfit < 0 ? "gs-loss-text" : "gs-profit-text"}`}>{money(row.shirtProfit)}</td><td className="gs-transaction-status">{(() => { const status = orders.find(order => order.id === row.id)?.status; return status ? <span className={`gs-status-badge gs-status-${normalizedStatus(status).toLowerCase()}`}>{statusLabel(status)}</span> : <span>Unavailable</span>; })()}</td></tr>)}</tbody>
       </table></div>
+      <div className="gs-list-toolbar"><div><h2>Profit &amp; purchased amount accounts</h2><span>Automatically posted when an order is delivered; edits are recorded as adjustments.</span></div></div>
+      <div className="gs-account-cards">
+        <button type="button" aria-pressed={selectedAccount === "PROFIT"} className={`gs-account-card ${selectedAccount === "PROFIT" ? "gs-account-card-active" : ""}`} onClick={() => setSelectedAccount("PROFIT")}><span>Profit Amount Account</span><strong>{money(accountTotals.PROFIT)}</strong><small>{accountEntries.filter(entry => entry.type === "PROFIT").length} transactions</small>{selectedAccount === "PROFIT" && <em>Selected</em>}</button>
+        <button type="button" aria-pressed={selectedAccount === "PURCHASED"} className={`gs-account-card ${selectedAccount === "PURCHASED" ? "gs-account-card-active" : ""}`} onClick={() => setSelectedAccount("PURCHASED")}><span>Purchased Amount Account</span><strong>{money(accountTotals.PURCHASED)}</strong><small>{accountEntries.filter(entry => entry.type === "PURCHASED").length} transactions</small>{selectedAccount === "PURCHASED" && <em>Selected</em>}</button>
+      </div>
+      <div className="gs-list-toolbar"><div><h2>{selectedAccount === "PROFIT" ? "Profit Amount Account" : "Purchased Amount Account"} transactions</h2><span>{selectedAccountEntries.length} {selectedAccountEntries.length === 1 ? "entry" : "entries"}</span></div></div>
+      <div className="gs-table-wrap"><table className="gs-table"><thead><tr><th>Date</th><th>Account</th><th>Paid to</th><th>Details</th><th className="gs-number">Amount</th></tr></thead><tbody>{selectedAccountEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No transactions in this account yet.</td></tr> : selectedAccountEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "PROFIT" ? "Profit Amount Account" : "Purchased Amount Account"}<small>{entry.source === "ORDER" ? "Group Shirt order" : "Manual entry"}</small></td><td>{entry.recipient}</td><td>{entry.orderId ? `${entry.customerName || "Customer"} · ${entry.note || "Order adjustment"}` : entry.note || "—"}</td><td className={`gs-number ${entry.direction === "DEBIT" ? "gs-loss-text" : ""}`}>{entry.direction === "DEBIT" ? "−" : ""}{money(entry.amount)}</td></tr>)}</tbody></table></div>
     </section>}
     {activeSection === "delivered" && <section className="gs-delivered-ledger">
-      <div className="gs-list-toolbar"><div><h2>Profit &amp; purchased amount accounts</h2><span>Select an account to view its transactions.</span></div></div>
-      <div className="gs-account-cards">
-        <button type="button" className="gs-account-card" aria-pressed={selectedAccount === "PROFIT"} onClick={() => setSelectedAccount("PROFIT")}><span className="gs-account-card-label">Profit Amount Account</span><strong>{money(accountTotals.PROFIT)}</strong><small>{accountEntries.filter(entry => entry.type === "PROFIT").length} delivered orders</small></button>
-        <button type="button" className="gs-account-card" aria-pressed={selectedAccount === "PURCHASED"} onClick={() => setSelectedAccount("PURCHASED")}><span className="gs-account-card-label">Purchased Amount Account</span><strong>{money(accountTotals.PURCHASED)}</strong><small>{accountEntries.filter(entry => entry.type === "PURCHASED").length} delivered orders</small></button>
-      </div>
-      {selectedAccount && <><div className="gs-list-toolbar"><div><h2>{selectedAccount === "PROFIT" ? "Profit Amount Account" : "Purchased Amount Account"} transactions</h2><span>{selectedAccountEntries.length} {selectedAccountEntries.length === 1 ? "entry" : "entries"}</span></div></div>
-      <div className="gs-table-wrap"><table className="gs-table"><thead><tr><th>Date</th><th>Source</th><th>Order / customer</th><th>Details</th><th className="gs-number">Amount</th></tr></thead><tbody>{selectedAccountEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No delivered orders in this account yet.</td></tr> : selectedAccountEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.recipient}</td><td>{entry.note || "—"}</td><td>{selectedAccount === "PROFIT" ? "Shirt profit" : "Production cost"}</td><td className={`gs-number ${entry.amount < 0 ? "gs-loss-text" : "gs-profit-text"}`}>{money(entry.amount)}</td></tr>)}</tbody></table></div></>}
-      <div className="gs-list-toolbar"><div><h2>Delivered order collections</h2><span>{orderCollections.length} {orderCollections.length === 1 ? "order" : "orders"}</span></div></div><div className="gs-delivery-summary"><article><span>Cash collected</span><strong>{money(paymentTotals.CASH)}</strong></article><article><span>UPI collected</span><strong>{money(paymentTotals.UPI)}</strong></article><article><span>Total collections</span><strong>{money(paymentTotals.CASH + paymentTotals.UPI)}</strong></article></div><div className="gs-table-wrap"><table className="gs-table"><thead><tr><th>Date</th><th>Order / event</th><th>Customer</th><th className="gs-number">Cash</th><th className="gs-number">UPI</th><th className="gs-number">Total received</th><th>Action</th></tr></thead><tbody>{orderCollections.length === 0 ? <tr><td colSpan={7} className="gs-empty-row">Delivered orders with recorded payments will appear here.</td></tr> : orderCollections.map(row => <tr key={row.orderId} className="gs-view-row" onClick={() => onViewOrder(row.orderId)}><td>{new Date(`${row.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td><strong>{row.order?.groupName}</strong></td><td>{row.order?.customerName}</td><td className="gs-number">{money(row.cash)}</td><td className="gs-number">{money(row.upi)}</td><td className="gs-number gs-profit-text">{money(row.cash + row.upi)}</td><td onClick={event => event.stopPropagation()}><button type="button" className="gs-edit-payment-button" onClick={() => onEditPayment(row.orderId)}><Pencil size={14} /> Edit payment</button></td></tr>)}</tbody></table></div>
+      <div className="gs-list-toolbar"><div><h2>Customer Collections &amp; Advances</h2><span>Payment register for every Group Shirt order. Select an order to edit its Cash / UPI collections.</span></div></div>
+      <div className="gs-list-toolbar"><div><h2>Customer payment register</h2><span>{visibleCollections.length} of {orderCollections.length} orders</span></div></div><div className="gs-collection-filters"><input aria-label="Search customer or order" placeholder="Search customer, phone or order ID" value={collectionSearch} onChange={event => setCollectionSearch(event.target.value)} /><label>From<input type="date" value={collectionFrom} onChange={event => setCollectionFrom(event.target.value)} /></label><label>To<input type="date" min={collectionFrom || undefined} value={collectionTo} onChange={event => setCollectionTo(event.target.value)} /></label><label>Payment mode<select value={collectionMethod} onChange={event => setCollectionMethod(event.target.value)}><option value="ALL">All modes</option><option value="CASH">Cash</option><option value="UPI">UPI</option><option value="UNKNOWN">Not recorded</option></select></label></div><div className="gs-delivery-summary"><article><span>Cash received</span><strong>{money(visiblePaymentTotals.CASH)}</strong></article><article><span>UPI received</span><strong>{money(visiblePaymentTotals.UPI)}</strong></article><article><span>Payment mode not recorded</span><strong>{money(visiblePaymentTotals.UNKNOWN)}</strong></article></div><div className="gs-table-wrap gs-collection-table-wrap"><table className="gs-table"><thead><tr><th>Date</th><th>Order / event</th><th>Customer</th><th className="gs-number">Order total</th><th className="gs-number">Advance cash</th><th className="gs-number">Advance UPI</th><th className="gs-number">Final cash</th><th className="gs-number">Final UPI</th><th className="gs-number">Total received</th><th className="gs-number">Pending</th><th>Action</th></tr></thead><tbody>{visibleCollections.length === 0 ? <tr><td colSpan={11} className="gs-empty-row">No customer payments match these filters.</td></tr> : visibleCollections.map(row => { const order = orders.find(item => item.id === row.orderId); const total = order ? orderAmounts(order).total : 0; const received = row.advanceCash + row.advanceUpi + row.cash + row.upi + row.unknown; return <tr key={row.orderId} className="gs-view-row" onClick={() => onViewOrder(row.orderId)}><td>{new Date(`${row.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td><strong>{order?.orderNumber || row.order?.orderNumber || row.order?.groupName}</strong><small>{order?.groupName || row.order?.groupName}</small></td><td>{order?.customerName || row.order?.customerName}</td><td className="gs-number">{money(total)}</td><td className="gs-number">{money(row.advanceCash)}</td><td className="gs-number">{money(row.advanceUpi)}</td><td className="gs-number">{money(row.cash)}</td><td className="gs-number">{money(row.upi)}</td><td className="gs-number gs-profit-text">{money(received)}</td><td className="gs-number">{money(Math.max(0, total - received))}</td><td onClick={event => event.stopPropagation()}><button type="button" className="gs-edit-payment-button" onClick={() => onEditPayment(row.orderId)}><Pencil size={14} /> Edit payment</button></td></tr>; })}</tbody></table></div>
     </section>}
   </section>;
 }

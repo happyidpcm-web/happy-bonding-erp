@@ -16,6 +16,51 @@ const migrations = [
   '202612050002_group_shirt_payment_kind',
   '202612050003_group_shirt_account_entries',
 ];
+const lifecycleMigration = '202612070001_group_shirt_lifecycle';
+function splitSqlStatements(sql) {
+  const statements = [];
+  let statement = '';
+  let singleQuoted = false;
+  let doubleQuoted = false;
+  let lineComment = false;
+  for (let index = 0; index < sql.length; index += 1) {
+    const character = sql[index];
+    const next = sql[index + 1];
+    if (lineComment) {
+      statement += character;
+      if (character === '\n') lineComment = false;
+      continue;
+    }
+    if (!singleQuoted && !doubleQuoted && character === '-' && next === '-') {
+      lineComment = true;
+      statement += character + next;
+      index += 1;
+      continue;
+    }
+    if (singleQuoted) {
+      statement += character;
+      if (character === "'" && next === "'") { statement += next; index += 1; }
+      else if (character === "'") singleQuoted = false;
+      continue;
+    }
+    if (doubleQuoted) {
+      statement += character;
+      if (character === '"' && next === '"') { statement += next; index += 1; }
+      else if (character === '"') doubleQuoted = false;
+      continue;
+    }
+    if (character === "'") { singleQuoted = true; statement += character; continue; }
+    if (character === '"') { doubleQuoted = true; statement += character; continue; }
+    if (character === ';') {
+      if (statement.trim()) statements.push(statement.trim());
+      statement = '';
+      continue;
+    }
+    statement += character;
+  }
+  if (statement.trim()) statements.push(statement.trim());
+  return statements;
+}
 const prisma = new PrismaClient();
 try {
   const statements = [];
@@ -41,10 +86,38 @@ try {
       }
       await tx.$executeRawUnsafe(statement);
     }
+    // The production deploy runs this ensure script on every release. Apply the
+    // lifecycle backfill once, in the same transaction, and refuse partial schemas.
+    await tx.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "ERPSetupMigration" ("name" TEXT PRIMARY KEY, "appliedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)');
+    const recorded = await tx.$queryRawUnsafe('SELECT 1 FROM "ERPSetupMigration" WHERE "name" = $1 LIMIT 1', lifecycleMigration);
+    if (!recorded.length) {
+      const state = await tx.$queryRawUnsafe(`SELECT
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'GroupShirtOrder' AND column_name = 'orderNumber') AS order_number,
+        to_regclass('"GroupShirtProductionCost"') IS NOT NULL AS production_cost,
+        to_regclass('"GroupShirtProductionPayment"') IS NOT NULL AS production_payment,
+        to_regclass('"GroupShirtOrderStatusHistory"') IS NOT NULL AS status_history,
+        to_regclass('"GroupShirtAuditRecord"') IS NOT NULL AS audit_record,
+        to_regclass('"GroupShirtOrderSequence"') IS NOT NULL AS order_sequence,
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'GroupShirtPayment' AND column_name = 'paymentAt') AS payment_metadata,
+        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'GroupShirtAccountEntry' AND column_name = 'orderId') AS account_linkage`);
+      const flags = Object.values(state[0]);
+      if (flags.every(Boolean)) {
+        await tx.$executeRawUnsafe('INSERT INTO "ERPSetupMigration" ("name") VALUES ($1) ON CONFLICT ("name") DO NOTHING', lifecycleMigration);
+      } else if (flags.some(Boolean)) {
+        throw new Error('Partial Group Shirts lifecycle schema detected; refusing to run the migration automatically.');
+      } else {
+        const sql = await readFile(new URL(`../prisma/migrations/${lifecycleMigration}/migration.sql`, import.meta.url), 'utf8');
+        const lifecycleStatements = splitSqlStatements(sql);
+        for (const statement of lifecycleStatements) await tx.$executeRawUnsafe(statement);
+        await tx.$executeRawUnsafe('INSERT INTO "ERPSetupMigration" ("name") VALUES ($1) ON CONFLICT ("name") DO NOTHING', lifecycleMigration);
+      }
+    }
     // Select every model field to verify both new and previously created tables.
     await tx.groupShirtOrder.findFirst();
     await tx.groupShirtPayment.findFirst();
     await tx.groupShirtAccountEntry.findFirst();
+    await tx.groupShirtProductionCost.findFirst();
+    await tx.groupShirtProductionPayment.findFirst();
   });
   console.log('Group Shirts orders, production costs, payments and account tables verified.');
 } finally {
