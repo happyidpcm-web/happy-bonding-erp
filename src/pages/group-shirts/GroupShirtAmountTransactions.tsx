@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, IndianRupee, Landmark, Pencil, ReceiptText, Scissors, Shirt, WalletCards } from "lucide-react";
+import { DateRangeFilter } from "../../components/DateRangeFilter";
 import { api } from "../../api";
 import { money } from "../../data";
+import { isInvoiceInDateRange, type CustomDateRange } from "../../utils/invoiceDateRange";
 import { normalizedStatus, orderAmounts, statusLabel, type GroupShirtOrder, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtAccountEntry } from "./types";
 import "./group-shirts.css";
 
@@ -29,6 +31,8 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
   const [accountEntries, setAccountEntries] = useState<GroupShirtAccountEntry[]>([]);
   const [selectedAccount, setSelectedAccount] = useState<"PROFIT" | "PURCHASED">("PROFIT");
   const [productionView, setProductionView] = useState<"PROFIT" | "COST">("PROFIT");
+  const [productionDateFilter, setProductionDateFilter] = useState("All");
+  const [productionDateRange, setProductionDateRange] = useState<CustomDateRange>({ from: "", to: "" });
   const [collectionSearch, setCollectionSearch] = useState("");
   const [collectionFrom, setCollectionFrom] = useState("");
   const [collectionTo, setCollectionTo] = useState("");
@@ -84,10 +88,14 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     ["Shirt profit", summary.shirtProfit, IndianRupee, summary.shirtProfit < 0 ? "loss" : "profit"],
   ] as const;
   const paymentTotals = payments.filter(payment => !payment.voidedAt).reduce((totals, payment) => { if (payment.method === "CASH" || payment.method === "UPI" || payment.method === "UNKNOWN") totals[payment.method] += payment.amount; return totals; }, { CASH: 0, UPI: 0, UNKNOWN: 0 });
-  const deliveredAccountEntries = accountEntries.filter(entry => entry.source === "ORDER" && Boolean(entry.orderId));
+  const matchesProductionDate = (date: string) => {
+    const dateOnly = date.includes("T") ? new Date(date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : date.slice(0, 10);
+    return isInvoiceInDateRange({ date: dateOnly }, productionDateFilter, productionDateRange);
+  };
+  const deliveredAccountEntries = accountEntries.filter(entry => entry.source === "ORDER" && Boolean(entry.orderId) && matchesProductionDate(entry.date));
   const accountTotals = deliveredAccountEntries.reduce((totals, entry) => ({ ...totals, [entry.type]: totals[entry.type] + (entry.direction === "DEBIT" ? -entry.amount : entry.amount) }), { PROFIT: 0, PURCHASED: 0 });
   const selectedAccountEntries = deliveredAccountEntries.filter(entry => entry.type === selectedAccount);
-  const deliveredProductionRows = summary.transactions.filter(row => normalizedStatus(row.status) === "DELIVERED");
+  const deliveredProductionRows = summary.transactions.filter(row => normalizedStatus(row.status) === "DELIVERED" && matchesProductionDate(row.createdAt));
   const deliveredProfitTotal = deliveredProductionRows.reduce((total, row) => total + row.shirtProfit, 0);
   const deliveredCostTotal = deliveredProductionRows.reduce((total, row) => total + row.productionCost, 0);
   const orderCollections = Array.from(payments.filter(payment => !payment.voidedAt).reduce((map, payment) => {
@@ -176,7 +184,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     </section>}
 
     {activeSection === "production" && <section className="gs-transaction-section gs-account-production-layout"><div className="gs-list-toolbar gs-account-tabs-heading"><div><h2>Profit Amount &amp; Production Cost</h2><span>{loading ? "Loading delivered orders..." : "Choose an account to view only its delivered order transactions."}</span></div></div>
-      <div className="gs-list-toolbar gs-production-overview-heading"><div><h2>Production Cost &amp; Profit by Order</h2><span>{loading ? "Loading delivered orders..." : `${deliveredProductionRows.length} delivered orders`}</span></div><strong>Total production cost: {money(summary.productionCost)}</strong></div>
+      <div className="gs-list-toolbar gs-production-overview-heading"><div><h2>Production Cost &amp; Profit by Order</h2><span>{loading ? "Loading delivered orders..." : `${deliveredProductionRows.length} delivered orders`}</span></div><DateRangeFilter value={productionDateFilter} range={productionDateRange} onChange={setProductionDateFilter} onRangeChange={setProductionDateRange} showTime={false} /><strong>Total production cost: {money(deliveredCostTotal)}</strong></div>
       <div className="gs-table-wrap gs-delivered-cost-overview"><table className="gs-table gs-transaction-table"><thead><tr><th>Date</th><th>Order / customer</th>{productionView === "COST" ? <><th>Fabric</th><th>Vesti</th><th>Stitching</th><th>Other</th><th>Total cost</th></> : <><th>Order subtotal</th><th>Discount</th><th>Production cost</th><th>Net profit</th></>}<th>Status</th></tr></thead>
         <tbody>{loading ? <tr><td colSpan={productionView === "COST" ? 8 : 7} className="gs-empty-row">Loading transactions...</td></tr> : deliveredProductionRows.length === 0 ? <tr><td colSpan={productionView === "COST" ? 8 : 7} className="gs-empty-row">No delivered Group Shirt orders yet.</td></tr> : deliveredProductionRows.map(row => <tr key={row.id} className="gs-view-row" tabIndex={0} role="button" aria-label={`View ${row.groupName} order`} onClick={() => onViewOrder(row.id)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onViewOrder(row.id); } }}><td>{new Date(row.createdAt).toLocaleDateString("en-IN")}</td><td><strong>{row.orderNumber}</strong><small>{row.groupName} · {row.customerName}</small></td>{productionView === "COST" ? <><td className="gs-number">{money(row.fabricPurchase)}</td><td className="gs-number">{money(row.vestiPurchase)}</td><td className="gs-number">{money(row.stitching)}</td><td className="gs-number">{money(row.otherProduction)}</td><td className="gs-number gs-due">{money(row.productionCost)}</td></> : <><td className="gs-number">{money(row.orderSubtotal)}</td><td className="gs-number">{money(row.discount)}</td><td className="gs-number">{money(row.productionCost)}</td><td className={`gs-number ${row.shirtProfit < 0 ? "gs-loss-text" : "gs-profit-text"}`}>{money(row.shirtProfit)}</td></>}<td><span className="gs-status-badge gs-status-delivered">Delivered</span></td></tr>)}</tbody>
       </table></div>
