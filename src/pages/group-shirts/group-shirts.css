@@ -213,6 +213,12 @@
 .group-shirts .gs-order-payments .gs-table td,
 .group-shirts .gs-production-ledger .gs-table th,
 .group-shirts .gs-production-ledger .gs-table td{padding:12px 14px;vertical-align:middle;overflow-wrap:anywhere}
+
+/* Keep the amount transactions page header and navigation compact. */
+.group-shirts.gs-amount-page{padding-top:12px}
+.group-shirts.gs-amount-page>.gs-dashboard-back{margin-bottom:8px}
+.group-shirts.gs-amount-page>.gs-header{margin-bottom:12px}
+.group-shirts.gs-amount-page>.gs-amount-section-back{margin-top:0;margin-bottom:12px}
 .group-shirts .gs-order-payments .gs-table th:nth-child(1){width:22%}
 .group-shirts .gs-order-payments .gs-table th:nth-child(2){width:12%}
 .group-shirts .gs-order-payments .gs-table th:nth-child(3){width:12%}
