@@ -217,24 +217,6 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
     const reason = window.prompt("Reason for voiding this production payment"); if (!reason?.trim()) return;
     setSaving(true); setError(""); try { await api.editGroupShirtProductionPayment(editingId, paymentId, { void: true, reason: reason.trim() }); await refreshOrders(); setMessage("Production payment voided with history retained."); } catch (err) { setError(err instanceof Error ? err.message : "Unable to void production payment."); } finally { setSaving(false); }
   }
-  async function editCustomerPayment(paymentId: string, amount: number, voidPayment = false) {
-    const reason = window.prompt(voidPayment ? "Reason for voiding this customer payment" : "Reason for editing this customer payment"); if (!reason?.trim()) return;
-    const value = voidPayment ? undefined : window.prompt("Updated payment amount", String(amount)); if (value === null) return;
-    const nextAmount = value === undefined ? undefined : Number(value);
-    if (nextAmount !== undefined && (!Number.isFinite(nextAmount) || nextAmount <= 0)) { setError("Enter a valid positive payment amount."); return; }
-    let fields: Record<string, unknown> = {};
-    if (!voidPayment && activeOrder) {
-      const payment = activeOrder.payments?.find(row => row.id === paymentId);
-      const methodInput = window.prompt("Payment method: CASH or UPI", payment?.method === "UPI" ? "UPI" : "CASH"); if (methodInput == null) return;
-      const method = methodInput.trim().toUpperCase(); if (method !== "CASH" && method !== "UPI") { setError("Payment method must be CASH or UPI."); return; }
-      const oldPaymentDateTime = payment?.paymentAt ? new Date(payment.paymentAt).toISOString().slice(0, 16) : `${payment?.date || localDate()}T12:00`;
-      const dateTime = window.prompt("Payment date and time (YYYY-MM-DDTHH:mm)", oldPaymentDateTime); if (dateTime == null) return;
-      const reference = window.prompt("Payment reference", payment?.reference || ""); if (reference == null) return;
-      const date = dateTime.slice(0, 10);
-      fields = { method, date, paymentAt: new Date(dateTime).toISOString(), reference };
-    }
-    setSaving(true); setError(""); try { await api.editGroupShirtCustomerPayment(paymentId, { ...(nextAmount !== undefined ? { amount: nextAmount, ...fields } : { void: true }), reason: reason.trim() }); await refreshOrders(); setMessage(voidPayment ? "Customer payment voided; its history remains available." : "Customer payment edited with an audit record."); } catch (err) { setError(err instanceof Error ? err.message : "Unable to edit customer payment."); } finally { setSaving(false); }
-  }
   useEffect(() => { void load(); }, []);
   const { total, quantity, subtotal, shirts, vesti, balance } = orderAmounts(draft);
   const sleeveTotals = sleeveQuantities(draft.lines);
@@ -307,7 +289,6 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
     {mode !== "list" && activeOrder && <section className="gs-order-times" aria-label="Order status and dates (IST)">{[["Order created", activeOrder.createdAt], ["Ready for Delivery", activeOrder.readyToDeliverAt], ["Delivered", activeOrder.deliveredAt]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{orderDateTime(value)}</strong><small>IST</small></div>)}</section>}
     {error && <div className="gs-error" role="alert">{error}{mode === "list" && <button onClick={() => void load()}>Retry</button>}</div>}
     {message && <p role="status">{message}</p>}
-    {mode !== "list" && activeOrder && <section className="gs-card gs-order-payments"><h2>Customer advances &amp; collections</h2>{(activeOrder.payments || []).length ? <div className="gs-table-wrap"><table className="gs-table"><thead><tr><th>Date / time</th><th>Type</th><th>Method</th><th>Reference</th><th className="gs-number">Amount</th><th>History</th></tr></thead><tbody>{activeOrder.payments!.map(payment => <tr key={payment.id} className={payment.voidedAt ? "gs-voided-row" : ""}><td>{orderDateTime(payment.paymentAt || `${payment.date}T12:00:00+05:30`)}</td><td>{payment.kind === "ADVANCE" ? "Advance" : "Collection"}</td><td>{payment.method}</td><td>{payment.reference || "Not provided"}</td><td className="gs-number">{money(payment.amount)}</td><td>{payment.voidedAt ? "Voided - retained" : !readonly && <><button type="button" disabled={saving} onClick={() => void editCustomerPayment(payment.id, payment.amount)}>Edit</button><button type="button" disabled={saving} onClick={() => void editCustomerPayment(payment.id, payment.amount, true)}>Void</button></>}</td></tr>)}</tbody></table></div> : <p>No advance or collection recorded yet.</p>}</section>}
     {deliveryOrder && (() => {
       const net = orderAmounts(deliveryOrder).total;
       const activeAdvances = deliveryOrder.payments?.filter(payment => payment.kind === "ADVANCE" && !payment.voidedAt).reduce((sum, payment) => sum + payment.amount, 0) ?? deliveryOrder.advance;
