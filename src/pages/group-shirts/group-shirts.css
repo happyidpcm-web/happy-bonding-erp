@@ -89,7 +89,8 @@
 .gs-collection-filters>label{display:flex;flex-direction:row;align-items:center;gap:7px;font-size:11px;color:#817567;white-space:nowrap}
 .gs-collection-filters>label input,.gs-collection-filters>label select{width:145px;height:38px;padding:7px;font-size:11px}
 .gs-collection-table-wrap{min-height:0;padding-bottom:0}
-.gs-collection-table-wrap .gs-table{min-width:1480px;table-layout:fixed}
+.gs-collection-table-wrap{max-width:100%;overflow-x:auto}
+.gs-collection-table-wrap .gs-table{width:100%;min-width:1260px;table-layout:fixed}
 .gs-collection-table-wrap .gs-table th,.gs-collection-table-wrap .gs-table td{white-space:nowrap}
 .gs-collection-table-wrap .gs-table th:nth-child(1),.gs-collection-table-wrap .gs-table td:nth-child(1){width:95px}
 .gs-collection-table-wrap .gs-table th:nth-child(2),.gs-collection-table-wrap .gs-table td:nth-child(2){width:150px}
