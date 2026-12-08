@@ -90,13 +90,20 @@
 .gs-collection-filters>label input,.gs-collection-filters>label select{width:145px;height:38px;padding:7px;font-size:11px}
 .gs-collection-table-wrap{min-height:0;padding-bottom:0}
 .gs-collection-table-wrap{max-width:100%;overflow-x:auto}
-.gs-collection-table-wrap .gs-table{width:100%;min-width:1260px;table-layout:fixed}
+.gs-collection-table-wrap .gs-table{width:100%;min-width:0;table-layout:fixed}
 .gs-collection-table-wrap .gs-table th,.gs-collection-table-wrap .gs-table td{white-space:nowrap}
-.gs-collection-table-wrap .gs-table th:nth-child(1),.gs-collection-table-wrap .gs-table td:nth-child(1){width:95px}
-.gs-collection-table-wrap .gs-table th:nth-child(2),.gs-collection-table-wrap .gs-table td:nth-child(2){width:150px}
-.gs-collection-table-wrap .gs-table th:nth-child(3),.gs-collection-table-wrap .gs-table td:nth-child(3){width:145px}
-.gs-collection-table-wrap .gs-table th:nth-child(n+4):nth-child(-n+10),.gs-collection-table-wrap .gs-table td:nth-child(n+4):nth-child(-n+10){width:120px}
-.gs-collection-table-wrap .gs-table th:last-child,.gs-collection-table-wrap .gs-table td:last-child{width:150px}
+.gs-collection-table-wrap .gs-table th,.gs-collection-table-wrap .gs-table td{padding:14px 8px;font-size:12px}
+.gs-collection-table-wrap .gs-table th:nth-child(1),.gs-collection-table-wrap .gs-table td:nth-child(1){width:7%}
+.gs-collection-table-wrap .gs-table th:nth-child(2),.gs-collection-table-wrap .gs-table td:nth-child(2){width:11%}
+.gs-collection-table-wrap .gs-table th:nth-child(3),.gs-collection-table-wrap .gs-table td:nth-child(3){width:11%}
+.gs-collection-table-wrap .gs-table th:nth-child(4),.gs-collection-table-wrap .gs-table td:nth-child(4){width:9%}
+.gs-collection-table-wrap .gs-table th:nth-child(5),.gs-collection-table-wrap .gs-table td:nth-child(5){width:16%;white-space:normal}
+.gs-collection-table-wrap .gs-table th:nth-child(6),.gs-collection-table-wrap .gs-table td:nth-child(6){width:8%}
+.gs-collection-table-wrap .gs-table th:nth-child(7),.gs-collection-table-wrap .gs-table td:nth-child(7){width:8%}
+.gs-collection-table-wrap .gs-table th:nth-child(8),.gs-collection-table-wrap .gs-table td:nth-child(8){width:10%}
+.gs-collection-table-wrap .gs-table th:nth-child(9),.gs-collection-table-wrap .gs-table td:nth-child(9){width:8%}
+.gs-collection-table-wrap .gs-table th:nth-child(10),.gs-collection-table-wrap .gs-table td:nth-child(10){width:12%}
+.gs-collection-table-wrap .gs-table td:nth-child(5) small{display:block;margin-top:3px;color:#817567;font-size:10px;line-height:1.3;white-space:normal}
 .gs-collection-table-wrap .gs-table td:nth-child(2),.gs-collection-table-wrap .gs-table td:nth-child(3){overflow:hidden;text-overflow:ellipsis}
 .gs-collection-table-wrap .gs-table td:nth-child(2) strong,.gs-collection-table-wrap .gs-table td:nth-child(2) small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:900px){.gs-list-page .gs-search-control{flex-wrap:wrap}.gs-list-page .gs-search-control .gs-search{flex:1 1 100%}.gs-list-page .gs-search-control .gs-order-date-filter{flex:1 1 130px}.gs-list-page .gs-search-control .gs-order-date-filter input{flex:1;min-width:0}}
