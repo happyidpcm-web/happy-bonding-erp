@@ -27,6 +27,8 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
   const [entryDate, setEntryDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
   const [description, setDescription] = useState("");
   const [savingEntry, setSavingEntry] = useState(false);
+  const [cashDateFilter, setCashDateFilter] = useState("All");
+  const [cashDateRange, setCashDateRange] = useState<CustomDateRange>({ from: "", to: "" });
   const [payments, setPayments] = useState<GroupShirtPayment[]>([]);
   const [accountEntries, setAccountEntries] = useState<GroupShirtAccountEntry[]>([]);
   const [selectedAccount, setSelectedAccount] = useState<"PROFIT" | "PURCHASED">("PROFIT");
@@ -92,6 +94,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     const dateOnly = date.includes("T") ? new Date(date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : date.slice(0, 10);
     return isInvoiceInDateRange({ date: dateOnly }, productionDateFilter, productionDateRange);
   };
+  const visibleCashEntries = summary.cashEntries.filter(entry => isInvoiceInDateRange({ date: entry.date.slice(0, 10) }, cashDateFilter, cashDateRange));
   const deliveredAccountEntries = accountEntries.filter(entry => entry.source === "ORDER" && Boolean(entry.orderId) && matchesProductionDate(entry.date));
   const accountTotals = deliveredAccountEntries.reduce((totals, entry) => ({ ...totals, [entry.type]: totals[entry.type] + (entry.direction === "DEBIT" ? -entry.amount : entry.amount) }), { PROFIT: 0, PURCHASED: 0 });
   const selectedAccountEntries = deliveredAccountEntries.filter(entry => entry.type === selectedAccount);
@@ -162,7 +165,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     </nav>}
 
     {activeSection === "cash" && <section className="gs-cash-section" aria-label="Amount inward and other expenses">
-      <div className="gs-list-toolbar"><div><h2>Amount inward &amp; other expenses</h2></div></div>
+      <div className="gs-list-toolbar"><div><h2>Amount inward &amp; other expenses</h2><span>{visibleCashEntries.length} entries</span></div><DateRangeFilter value={cashDateFilter} range={cashDateRange} onChange={setCashDateFilter} onRangeChange={setCashDateRange} showTime={false} /></div>
       <form className="gs-cash-form" onSubmit={event => void saveEntry(event)}>
         <fieldset disabled={loading || saving || savingEntry}>
           <div className="gs-cash-kind" role="group" aria-label="Entry type">
@@ -179,7 +182,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
         </fieldset>
       </form>
       <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Source / order</th><th>Description</th><th className="gs-number">Amount</th></tr></thead>
-        <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : summary.cashEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No inward or other expense entries yet.</td></tr> : summary.cashEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Other expense"}<small>{entry.method || ""}</small></td><td>{entry.source === "ORDER" ? <><strong>{entry.orderNumber || "Group Shirt order"}</strong><small>{entry.customerName}</small></> : "Manual entry"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td></tr>)}</tbody>
+        <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : visibleCashEntries.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">{summary.cashEntries.length === 0 ? "No inward or other expense entries yet." : "No entries match this date range."}</td></tr> : visibleCashEntries.map(entry => <tr key={entry.id}><td>{new Date(`${entry.date}T00:00:00`).toLocaleDateString("en-IN")}</td><td>{entry.type === "INWARD" ? "Amount inward" : "Other expense"}<small>{entry.method || ""}</small></td><td>{entry.source === "ORDER" ? <><strong>{entry.orderNumber || "Group Shirt order"}</strong><small>{entry.customerName}</small></> : "Manual entry"}</td><td>{entry.description}</td><td className={`gs-number ${entry.type === "INWARD" ? "gs-profit-text" : "gs-loss-text"}`}>{entry.type === "INWARD" ? "+" : "−"}{money(entry.amount)}</td></tr>)}</tbody>
       </table></div>
     </section>}
 
