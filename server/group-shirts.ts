@@ -538,6 +538,32 @@ groupShirtsRouter.post("/", requirePermission("sales.write"), async (req, res) =
   res.status(201).json(await db.groupShirtOrder.findFirst({ where: { id: order.id }, include: orderInclude }));
 });
 
+// Permanently delete an order and its linked financial records only on explicit user request.
+groupShirtsRouter.delete("/:id/permanent", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const organizationId = req.session!.organizationId;
+  const existing = await db.groupShirtOrder.findFirst({
+    where: { id: String(req.params.id), organizationId, branchId, archivedAt: null },
+    include: { payments: true, productionCosts: { include: { payments: true } }, productionPayments: true, accountEntries: true, statusHistory: true, auditRecords: true },
+  });
+  if (!existing) return res.status(404).json({ error: "Order not found" });
+  await db.$transaction(async tx => {
+    await tx.auditEvent.create({ data: {
+      organizationId, actorId: req.session!.userId, action: "group_shirt.order_permanently_deleted",
+      entityType: "GroupShirtOrder", entityId: existing.id,
+      metadata: { orderNumber: existing.orderNumber, groupName: existing.groupName, customerName: existing.customerName, advance: existing.advance, paymentCount: existing.payments.length, productionCostCount: existing.productionCosts.length, productionPaymentCount: existing.productionPayments.length, accountEntryCount: existing.accountEntries.length },
+    } });
+    await tx.groupShirtAuditRecord.deleteMany({ where: { organizationId, branchId, orderId: existing.id } });
+    await tx.groupShirtOrderStatusHistory.deleteMany({ where: { organizationId, branchId, orderId: existing.id } });
+    await tx.groupShirtAccountEntry.deleteMany({ where: { organizationId, branchId, orderId: existing.id } });
+    await tx.groupShirtProductionPayment.deleteMany({ where: { organizationId, branchId, orderId: existing.id } });
+    await tx.groupShirtProductionCost.deleteMany({ where: { organizationId, branchId, orderId: existing.id } });
+    await tx.groupShirtPayment.deleteMany({ where: { organizationId, branchId, orderId: existing.id } });
+    await tx.groupShirtOrder.delete({ where: { id: existing.id } });
+  });
+  res.json({ success: true, deleted: true });
+});
+
 // Archive records instead of deleting financial or customer history.
 groupShirtsRouter.delete("/:id", requirePermission("sales.write"), async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;

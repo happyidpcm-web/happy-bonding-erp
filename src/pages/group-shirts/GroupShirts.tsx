@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, Shirt, ArrowLeft, MoreVertical, Eye, Pencil, Archive, Search, ChevronDown, X } from "lucide-react";
+import { Plus, Shirt, ArrowLeft, MoreVertical, Eye, Pencil, Archive, Trash2, Search, ChevronDown, X } from "lucide-react";
 import { useDismissibleDropdown } from "../../hooks/useDismissibleDropdown";
 import { api } from "../../api";
 import { money } from "../../data";
@@ -47,7 +47,7 @@ function Photo({ value, onChange, label }: { value: string; onChange?: (value: s
   </div>;
 }
 
-function OrderActions({ order, onOpen, onDelete, busy }: { order: GroupShirtOrder; onDelete: (order: GroupShirtOrder) => void; busy: boolean; onOpen: (order: GroupShirtOrder, mode: "view" | "edit") => void }) {
+function OrderActions({ order, onOpen, onDelete, onPermanentlyDelete, busy }: { order: GroupShirtOrder; onDelete: (order: GroupShirtOrder) => void; onPermanentlyDelete: (order: GroupShirtOrder) => void; busy: boolean; onOpen: (order: GroupShirtOrder, mode: "view" | "edit") => void }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   useEffect(() => {
@@ -59,8 +59,8 @@ function OrderActions({ order, onOpen, onDelete, busy }: { order: GroupShirtOrde
   }, [open]);
   const ref = useDismissibleDropdown(open, () => setOpen(false));
   return <div className="gs-actions" ref={ref}>
-    <button type="button" disabled={busy} aria-label={`Actions for ${order.groupName}`} aria-expanded={open} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); const height = 150; setPosition({ left: Math.max(8, Math.min(rect.right - 160, window.innerWidth - 168)), top: Math.max(8, rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : rect.top - height - 4) }); setOpen(!open); }}><MoreVertical size={20} /></button>
-    {open && <div className="gs-action-menu" style={{ position: "fixed", top: position.top, left: position.left, right: "auto", width: 160, boxSizing: "border-box", zIndex: 1000 }}><button type="button" onClick={() => { setOpen(false); onOpen(order, "view"); }}><Eye size={16} /> View</button><button type="button" onClick={() => { setOpen(false); onOpen(order, "edit"); }}><Pencil size={16} /> Edit</button><button type="button" style={{ color: "#c31332" }} onClick={() => { setOpen(false); onDelete(order); }}><Archive size={16} /> Archive</button></div>}
+    <button type="button" disabled={busy} aria-label={`Actions for ${order.groupName}`} aria-expanded={open} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); const height = 190; setPosition({ left: Math.max(8, Math.min(rect.right - 180, window.innerWidth - 188)), top: Math.max(8, rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : rect.top - height - 4) }); setOpen(!open); }}><MoreVertical size={20} /></button>
+    {open && <div className="gs-action-menu" style={{ position: "fixed", top: position.top, left: position.left, right: "auto", width: 180, boxSizing: "border-box", zIndex: 1000 }}><button type="button" onClick={() => { setOpen(false); onOpen(order, "view"); }}><Eye size={16} /> View</button><button type="button" onClick={() => { setOpen(false); onOpen(order, "edit"); }}><Pencil size={16} /> Edit</button><button type="button" style={{ color: "#c31332" }} onClick={() => { setOpen(false); onDelete(order); }}><Archive size={16} /> Archive</button><button type="button" style={{ color: "#c31332" }} onClick={() => { setOpen(false); onPermanentlyDelete(order); }}><Trash2 size={16} /> Delete permanently</button></div>}
   </div>;
 }
 
@@ -156,6 +156,16 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
       setOrders(rows => rows.filter(row => row.id !== order.id));
       setMessage("Group shirt order archived. Its financial history was retained.");
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to delete order"); }
+    finally { setSaving(false); }
+  }
+  async function permanentlyDeleteOrder(order: GroupShirtOrder) {
+    if (saving || !window.confirm(`Permanently delete order "${order.orderNumber}" for ${order.customerName}? Its advances, collections, production costs/payments, and linked ledger history will also be deleted. This cannot be undone.`)) return;
+    setSaving(true); setError(""); setMessage("");
+    try {
+      await api.permanentlyDeleteGroupShirtOrder(order.id);
+      setOrders(rows => rows.filter(row => row.id !== order.id));
+      setMessage("Group shirt order and its linked financial history were permanently deleted.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to permanently delete order"); }
     finally { setSaving(false); }
   }
   const [message, setMessage] = useState("");
@@ -320,7 +330,7 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
         <thead><tr><th>Event</th><th><span className="gs-desktop-column-label">Customer name</span><span className="gs-mobile-column-label">Customer</span></th><th>Mobile number</th><th className="gs-number">Total shirts</th><th className="gs-number">Vesti qty</th><th className="gs-number">Total amount</th><th className="gs-number">Advance amount</th><th className="gs-number"><span className="gs-desktop-column-label">Remaining amount</span><span className="gs-mobile-column-label">Balance</span></th><th>Status</th><th aria-label="Actions"><span className="gs-desktop-column-label">Actions</span></th></tr></thead>
         <tbody>{visibleOrders.map(order => {
           const amounts = orderAmounts(order);
-          return <tr key={order.id} className="gs-view-row" tabIndex={0} role="button" aria-label={`View ${order.orderNumber} ${order.groupName} order`} onClick={() => openOrder(order, "view")} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openOrder(order, "view"); } }}><td><span className="gs-order-link">{order.groupName}</span><small className="gs-order-time">{order.orderNumber}</small></td><td>{order.customerName}</td><td>{order.phone}</td><td className="gs-number">{amounts.quantity}</td><td className="gs-number">{order.vestiQuantity || 0}</td><td className="gs-number">{money(amounts.total)}</td><td className="gs-number">{money(order.advance)}</td><td className="gs-number gs-due">{money(amounts.balance)}</td><td><span className={`gs-status-badge gs-status-${normalizedStatus(order.status).toLowerCase()}`}>{statusLabel(order.status)}</span></td><td onClick={event => event.stopPropagation()}><OrderActions order={order} onOpen={openOrder} onDelete={order => void deleteOrder(order)} busy={saving} /></td></tr>;
+          return <tr key={order.id} className="gs-view-row" tabIndex={0} role="button" aria-label={`View ${order.orderNumber} ${order.groupName} order`} onClick={() => openOrder(order, "view")} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openOrder(order, "view"); } }}><td><span className="gs-order-link">{order.groupName}</span><small className="gs-order-time">{order.orderNumber}</small></td><td>{order.customerName}</td><td>{order.phone}</td><td className="gs-number">{amounts.quantity}</td><td className="gs-number">{order.vestiQuantity || 0}</td><td className="gs-number">{money(amounts.total)}</td><td className="gs-number">{money(order.advance)}</td><td className="gs-number gs-due">{money(amounts.balance)}</td><td><span className={`gs-status-badge gs-status-${normalizedStatus(order.status).toLowerCase()}`}>{statusLabel(order.status)}</span></td><td onClick={event => event.stopPropagation()}><OrderActions order={order} onOpen={openOrder} onDelete={order => void deleteOrder(order)} onPermanentlyDelete={order => void permanentlyDeleteOrder(order)} busy={saving} /></td></tr>;
         })}
         {!visibleOrders.length && <tr><td colSpan={10} className="gs-empty-row">{search || statusFilter !== "ALL" ? "No orders match this filter." : "No group shirt orders yet. Create your first order to get started."}</td></tr>}
         </tbody></table></div>}
