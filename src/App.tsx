@@ -2346,19 +2346,22 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
   const totalQuantity=lines.reduce((sum,line)=>sum+line.qty,0);
   const subtotal=lines.reduce((sum,line)=>sum+line.product.sellingPrice*line.qty,0);
   const discount=lines.reduce((sum,line)=>sum+line.discount,0);
-  const discountBase=Math.max(0,Math.round((subtotal-discount)*100)/100);
+  const roundInvoiceAmount=(value:number)=>Math.round((value+Number.EPSILON)*100)/100;
+  const discountBase=Math.max(0,roundInvoiceAmount(subtotal-discount));
   useEffect(() => { setInvoiceDiscount(current => Math.min(Math.max(0, current), discountBase)); }, [discountBase]);
-  const taxable=Math.max(0,subtotal-discount-invoiceDiscount);
-  const taxBaseBeforeInvoiceDiscount=Math.max(0,subtotal-discount);
-  const tax=taxBaseBeforeInvoiceDiscount<=0?0:lines.reduce((sum,line)=>{
-    const lineBase=Math.max(0,line.product.sellingPrice*line.qty-line.discount);
-    const invoiceDiscountShare=invoiceDiscount*(lineBase/taxBaseBeforeInvoiceDiscount);
-    const lineTaxable=Math.max(0,lineBase-invoiceDiscountShare);
-    return sum+(lineTaxable*(line.taxRate??line.product.taxRate??0)/100);
-  },0);
-  const couponBase=Math.max(0,Math.round((subtotal-discount-invoiceDiscount+tax+additionalCharges)*100)/100);
+  const taxBaseBeforeInvoiceDiscount=lines.reduce((sum,line)=>sum+Math.max(0,line.product.sellingPrice*line.qty-line.discount),0);
+  const calculatedInvoiceLines=lines.map(line=>{
+    const baseTaxable=roundInvoiceAmount(Math.max(0,line.product.sellingPrice*line.qty-line.discount));
+    const invoiceDiscountShare=taxBaseBeforeInvoiceDiscount>0?invoiceDiscount*(baseTaxable/taxBaseBeforeInvoiceDiscount):0;
+    const lineTaxable=roundInvoiceAmount(Math.max(0,baseTaxable-invoiceDiscountShare));
+    const lineTax=roundInvoiceAmount(lineTaxable*(line.taxRate??line.product.taxRate??0)/100);
+    return { taxable: lineTaxable, tax: lineTax, total: roundInvoiceAmount(lineTaxable+lineTax) };
+  });
+  const taxable=roundInvoiceAmount(calculatedInvoiceLines.reduce((sum,line)=>sum+line.taxable,0));
+  const tax=calculatedInvoiceLines.reduce((sum,line)=>sum+line.tax,0);
+  const couponBase=Math.max(0,roundInvoiceAmount(calculatedInvoiceLines.reduce((sum,line)=>sum+line.total,0)+additionalCharges));
   useEffect(() => { setCouponDiscount(current => Math.min(current, couponBase)); }, [couponBase]);
-  const total=Math.max(0,Math.round((couponBase-couponDiscount)*100)/100);
+  const total=Math.max(0,roundInvoiceAmount(calculatedInvoiceLines.reduce((sum,line)=>sum+line.total,0)+additionalCharges-couponDiscount));
   const dueDate=new Date(invoiceDate); dueDate.setDate(dueDate.getDate()+Number(paymentTerms||0));
 
   useEffect(()=>{setPaymentTerms(setting.paymentTermsDays);},[setting.paymentTermsDays]);
@@ -2425,7 +2428,7 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
       let partyId=selectedParty?.id ? String(selectedParty.id) : undefined;
       const received=markPaid?total:paid;
       if (received < 0 || received > total || (splitPayment && (upiPaid < 0 || upiPaid > received))) { notify('Cash + UPI must not exceed the bill total. Enter valid amounts.'); return; }
-      const paymentBreakdown = splitPayment ? [{ mode: 'Cash' as const, amount: Math.round((received - upiPaid) * 100) / 100 }, { mode: 'UPI' as const, amount: upiPaid }] : (paymentMode === 'Cash' || paymentMode === 'UPI') && (!editingInvoice || Math.round((editingInvoice.paymentBreakdown || []).reduce((sum, part) => sum + part.amount, 0) * 100) === Math.round((editingInvoice.paidAmount || 0) * 100)) ? [{ mode: paymentMode, amount: received }] : undefined;
+      const paymentBreakdown = splitPayment ? [{ mode: 'Cash' as const, amount: roundInvoiceAmount(received - upiPaid) }, { mode: 'UPI' as const, amount: roundInvoiceAmount(upiPaid) }] : editingInvoice && (paymentMode === 'Cash' || paymentMode === 'UPI') && Math.round((editingInvoice.paymentBreakdown || []).reduce((sum, part) => sum + part.amount, 0) * 100) === Math.round((editingInvoice.paidAmount || 0) * 100) ? [{ mode: paymentMode, amount: roundInvoiceAmount(received) }] : undefined;
       const payload={partyId,invoiceDate:new Date(invoiceDate),paidAmount:Math.min(received,total),markFullyPaid:markPaid,paymentMode,paymentBreakdown,notes:[notes,showTerms?terms:""].filter(Boolean).join("\n"),invoiceDiscount,couponDiscount,additionalCharges,lines:lines.map(x=>({variantId:String(x.product.id),quantity:x.qty,unitPrice:x.product.sellingPrice,mrp:x.product.mrp,discount:x.discount,taxRate:x.taxRate??x.product.taxRate??0}))};
       if (!editingInvoice) invoiceSaveKey.current ??= crypto.randomUUID();
       const saved=editingInvoice?await api.updateSale(editingInvoice.id,payload):await api.createSale({...payload,idempotencyKey:invoiceSaveKey.current!});
