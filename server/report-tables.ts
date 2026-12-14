@@ -1,12 +1,56 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { db } from './db.js';
-import { requireBranch } from './auth.js';
+import { requireBranch, requirePermission } from './auth.js';
 import { reportBounds, reportQuery, matchesReportTime, storeCalendarDate } from './report-data.js';
 
 type Row = Record<string, string | number>;
 const kinds = z.enum(['invoice-collections', 'coupon-report', 'purchase-summary', 'expense-transactions', 'expense-category', 'cash-bank', 'stock-detail', 'item-party', 'party-item', 'category-sales', 'hsn-sales', 'gst-sales', 'gst-purchases', 'party-outstanding', 'party-ledger', 'audit-trail', 'sales-staff', 'daybook-staff', 'sales-returns', 'bill-profit', 'sales-summary', 'receivable-ageing']);
 export const reportTablesRouter = Router();
+const cashDenominationSchema = z.object({
+  note500: z.number().int().min(0).max(1000000),
+  note200: z.number().int().min(0).max(1000000),
+  note100: z.number().int().min(0).max(1000000),
+  note50: z.number().int().min(0).max(1000000),
+  note20: z.number().int().min(0).max(1000000),
+  note10: z.number().int().min(0).max(1000000),
+  note5: z.number().int().min(0).max(1000000),
+}).strict();
+const cashDenominationDate = z.iso.date();
+type CashDenominationRow = { date: string; note500: number; note200: number; note100: number; note50: number; note20: number; note10: number; note5: number; updatedAt: Date | null };
+const emptyCashDenomination = (date: string) => ({ date, note500: 0, note200: 0, note100: 0, note50: 0, note20: 0, note10: 0, note5: 0, updatedAt: null });
+
+reportTablesRouter.get('/daily-cash-counts/:date', async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const parsedDate = cashDenominationDate.safeParse(req.params.date);
+  if (!parsedDate.success) return res.status(400).json({ error: 'Enter a valid cash count date.' });
+  const rows = await db.$queryRaw<CashDenominationRow[]>(Prisma.sql`
+    SELECT "date", "note500", "note200", "note100", "note50", "note20", "note10", "note5", "updatedAt"
+    FROM "DailyCashDenominationCount"
+    WHERE "organizationId" = ${req.session!.organizationId} AND "branchId" = ${branchId} AND "date" = ${parsedDate.data}
+  `);
+  res.json(rows[0] || emptyCashDenomination(parsedDate.data));
+});
+
+reportTablesRouter.put('/daily-cash-counts/:date', requirePermission('sales.write'), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const parsedDate = cashDenominationDate.safeParse(req.params.date);
+  const parsedCounts = cashDenominationSchema.safeParse(req.body);
+  if (!parsedDate.success || !parsedCounts.success) return res.status(400).json({ error: 'Enter a valid date and whole note counts.' });
+  const { note500, note200, note100, note50, note20, note10, note5 } = parsedCounts.data;
+  const rows = await db.$queryRaw<CashDenominationRow[]>(Prisma.sql`
+    INSERT INTO "DailyCashDenominationCount" ("id", "organizationId", "branchId", "date", "note500", "note200", "note100", "note50", "note20", "note10", "note5", "updatedAt")
+    VALUES (${randomUUID()}, ${req.session!.organizationId}, ${branchId}, ${parsedDate.data}, ${note500}, ${note200}, ${note100}, ${note50}, ${note20}, ${note10}, ${note5}, CURRENT_TIMESTAMP)
+    ON CONFLICT ("organizationId", "branchId", "date") DO UPDATE SET
+      "note500" = EXCLUDED."note500", "note200" = EXCLUDED."note200", "note100" = EXCLUDED."note100",
+      "note50" = EXCLUDED."note50", "note20" = EXCLUDED."note20", "note10" = EXCLUDED."note10",
+      "note5" = EXCLUDED."note5", "updatedAt" = CURRENT_TIMESTAMP
+    RETURNING "date", "note500", "note200", "note100", "note50", "note20", "note10", "note5", "updatedAt"
+  `);
+  res.json(rows[0]);
+});
 reportTablesRouter.get('/:kind', async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
   const kind = kinds.parse(req.params.kind);

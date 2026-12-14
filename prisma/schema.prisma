@@ -64,6 +64,7 @@ model Organization {
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
   groupShirtCashEntries GroupShirtCashEntry[]
+  dailyCashDenominationCounts DailyCashDenominationCount[]
   groupShirtPayments GroupShirtPayment[]
   groupShirtAccountEntries GroupShirtAccountEntry[]
   groupShirtProductionCosts GroupShirtProductionCost[]
@@ -96,6 +97,7 @@ model Branch {
   groupShirtOrders GroupShirtOrder[]
   groupShirtAmountOpenings GroupShirtAmountOpening[]
   groupShirtCashEntries GroupShirtCashEntry[]
+  dailyCashDenominationCounts DailyCashDenominationCount[]
   groupShirtPayments GroupShirtPayment[]
   groupShirtAccountEntries GroupShirtAccountEntry[]
   groupShirtProductionCosts GroupShirtProductionCost[]
@@ -818,4 +820,23 @@ model GroupShirtCashEntry {
   organization Organization @relation(fields: [organizationId], references: [id])
   branch Branch @relation(fields: [branchId], references: [id])
   @@index([organizationId, branchId, date])
+}
+
+model DailyCashDenominationCount {
+  id             String       @id
+  organizationId String
+  branchId       String
+  date           String
+  note500        Int          @default(0)
+  note200        Int          @default(0)
+  note100        Int          @default(0)
+  note50         Int          @default(0)
+  note20         Int          @default(0)
+  note10         Int          @default(0)
+  note5          Int          @default(0)
+  updatedAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  branch         Branch       @relation(fields: [branchId], references: [id])
+
+  @@unique([organizationId, branchId, date])
 }
