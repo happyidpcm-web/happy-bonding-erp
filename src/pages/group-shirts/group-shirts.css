@@ -280,3 +280,28 @@
 .gs-amount-page .gs-delivered-account-tabs .gs-account-card em{position:absolute;top:7px;right:9px;font-size:10px;font-style:normal;color:#b20f2f}
 .gs-amount-page .gs-delivered-account-tabs .gs-account-card-active{border:2px solid #c31332;background:#fff6f7;box-shadow:0 2px 8px #c3133214}
 @media(max-width:600px){.gs-amount-page .gs-delivered-account-tabs{grid-template-columns:1fr}.gs-amount-page .gs-delivered-account-tabs .gs-account-card{min-height:64px;padding:12px}}
+
+/* Customer payment register: selectable payment summaries and transaction rows. */
+.gs-delivery-summary button{appearance:none;display:grid;gap:6px;width:100%;min-height:98px;padding:15px 18px;border:1px solid #ead8b2;border-radius:12px;background:#fffdf8;color:#2b241d;font:inherit;text-align:left;cursor:pointer;transition:border-color .16s ease,background .16s ease,box-shadow .16s ease,transform .16s ease}
+.gs-delivery-summary button:hover{border-color:#d5a12e;box-shadow:0 5px 16px #593d1512;transform:translateY(-1px)}
+.gs-delivery-summary button:focus-visible{outline:3px solid #e0ac3f80;outline-offset:2px}
+.gs-delivery-summary button.gs-payment-card-active{border-color:#c31332;background:#fff5f2;box-shadow:0 0 0 2px #c3133218}
+.gs-delivery-summary button span{color:#786247;font-size:12px;font-weight:600}
+.gs-delivery-summary button strong{font-size:21px;line-height:1.2}
+.gs-delivery-summary button small{color:#817567;font-size:11px}
+.gs-payment-register-heading{margin:4px 0 10px}
+.gs-payment-register .gs-table{min-width:980px;table-layout:fixed}
+.gs-payment-register .gs-table th,.gs-payment-register .gs-table td{padding:12px 10px}
+.gs-payment-register .gs-table th:nth-child(1),.gs-payment-register .gs-table td:nth-child(1){width:11%}
+.gs-payment-register .gs-table th:nth-child(2),.gs-payment-register .gs-table td:nth-child(2){width:16%}
+.gs-payment-register .gs-table th:nth-child(3),.gs-payment-register .gs-table td:nth-child(3){width:15%}
+.gs-payment-register .gs-table th:nth-child(4),.gs-payment-register .gs-table td:nth-child(4){width:11%}
+.gs-payment-register .gs-table th:nth-child(5),.gs-payment-register .gs-table td:nth-child(5){width:9%}
+.gs-payment-register .gs-table th:nth-child(6),.gs-payment-register .gs-table td:nth-child(6){width:16%;white-space:normal;overflow-wrap:anywhere}
+.gs-payment-register .gs-table th:nth-child(7),.gs-payment-register .gs-table td:nth-child(7){width:11%}
+.gs-payment-register .gs-table th:nth-child(8),.gs-payment-register .gs-table td:nth-child(8){width:11%}
+.gs-payment-register .gs-table td:nth-child(2) strong,.gs-payment-register .gs-table td:nth-child(2) small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-payment-register .gs-table td:nth-child(2) small{margin-top:3px;color:#817567;font-size:10px}
+.gs-payment-kind{display:inline-flex;padding:4px 8px;border-radius:999px;background:#f5efe3;color:#705b3a;font-size:11px;font-weight:650}
+.gs-payment-kind-advance{background:#fff2d7;color:#8b5b00}
+.gs-payment-kind-collection{background:#eaf6ed;color:#287341}

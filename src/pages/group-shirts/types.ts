@@ -130,10 +130,10 @@ export function groupShirtAmountTotals(orders: GroupShirtInput[], openingAmount:
     return { fabricPurchase: sum.fabricPurchase + amounts.fabricPurchase, vestiPurchase: sum.vestiPurchase + amounts.vestiPurchase, stitching: sum.stitching + amounts.stitching, otherProduction: sum.otherProduction + amounts.otherProduction, productionCost: sum.productionCost + amounts.production };
   }, { fabricPurchase: 0, vestiPurchase: 0, stitching: 0, otherProduction: 0, productionCost: 0 });
   const manualExpenses = otherExpenses;
-  const totalInward = round(amountInward + customerCollections);
-  const totalExpenses = round(manualExpenses + paidProductionExpenses);
+  const totalInward = amountInward;
+  const totalExpenses = manualExpenses;
   return {
-    amountInward: totalInward, otherExpenses: manualExpenses,
+    amountInward, otherExpenses: manualExpenses,
     manualInward: amountInward, customerCollections, customerCash, customerUpi, manualExpenses, paidProductionExpenses,
     fabricPurchase: round(productionCosts.fabricPurchase),
     vestiPurchase: round(productionCosts.vestiPurchase),
