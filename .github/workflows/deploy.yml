@@ -30,6 +30,8 @@ jobs:
       - name: Upload source and restart ERP
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          BONDCRAFT_OWNER_PASSWORD: ${{ secrets.BONDCRAFT_OWNER_PASSWORD }}
         run: |
+          test -n "$BONDCRAFT_OWNER_PASSWORD"
           rsync -az --exclude='.git/' --exclude='.env' --exclude='.env.*' --exclude='node_modules/' --exclude='dist/' --exclude='backups/' ./ "root@$DEPLOY_HOST:/var/www/happybonding/erp/"
-          ssh "root@$DEPLOY_HOST" 'set -e; cd /var/www/happybonding/erp; npm ci; npm run build; node scripts/ensure-daily-cash-denomination-counts.mjs; node scripts/ensure-coupon-discount.mjs; node scripts/ensure-group-shirts.mjs; node scripts/ensure-hb-account.mjs; node scripts/ensure-staff-attendance.mjs; node scripts/repair-invoice-2472-party.mjs --apply; pm2 restart happybonding-erp; pm2 save; for attempt in $(seq 1 20); do curl --fail --silent http://127.0.0.1:4000/api/health && exit 0; sleep 2; done; exit 1'
+          printf '%s\n' "$BONDCRAFT_OWNER_PASSWORD" | ssh "root@$DEPLOY_HOST" 'read -r BONDCRAFT_OWNER_PASSWORD; export BONDCRAFT_OWNER_PASSWORD; set -e; cd /var/www/happybonding/erp; npm ci; npm run build; node scripts/ensure-daily-cash-denomination-counts.mjs; node scripts/ensure-coupon-discount.mjs; node scripts/ensure-group-shirts.mjs; node scripts/ensure-hb-account.mjs; node scripts/ensure-staff-attendance.mjs; node scripts/ensure-organization-memberships.mjs; node scripts/setup-bondcraft.mjs; node scripts/deactivate-ambasamudram.mjs --apply; pm2 restart happybonding-erp; pm2 save; for attempt in $(seq 1 20); do curl --fail --silent http://127.0.0.1:4000/api/health && exit 0; sleep 2; done; exit 1'

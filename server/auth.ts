@@ -3,6 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { env } from "./env.js";
 import { db } from "./db.js";
 import { orderBranches } from "./branch-order.js";
+import { resolveOrganizationAccess } from './organization-access.js';
 
 export interface Session {
   userId: string;
@@ -29,11 +30,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const { payload } = await jwtVerify(token, key);
     const session = payload as unknown as Session;
-    const user = await db.user.findUnique({ where: { id: session.userId }, include: { role: true, branches: { include: { branch: true } } } });
-    if (!user?.active || user.tokenVersion !== session.tokenVersion) return res.status(401).json({ error: "Session expired. Please sign in again." });
-    const owner = user.role.permissions.includes("*");
-    const branches = owner ? await db.branch.findMany({ where: { organizationId: user.organizationId, active: true } }) : user.branches.map(m => m.branch).filter(b => b.active && b.organizationId === user.organizationId);
-    req.session = { userId: user.id, organizationId: user.organizationId, permissions: user.role.permissions, tokenVersion: user.tokenVersion, branchIds: orderBranches(branches).map(b => b.id) };
+    const access = await resolveOrganizationAccess(session.userId, session.organizationId);
+    if (!access || access.tokenVersion !== session.tokenVersion) return res.status(401).json({ error: "Session expired. Please sign in again." });
+    req.session = access;
     next();
   } catch { res.status(401).json({ error: "Invalid or expired session" }); }
 }

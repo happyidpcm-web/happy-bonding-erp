@@ -22,6 +22,7 @@ import { planInvoiceEdit } from "./invoice-edit.js";
 import { transactionsRouter } from "./transactions.js";
 import { groupShirtsRouter } from "./group-shirts.js";
 import { hbAccountRouter } from "./hb-account.js";
+import { organizationRouter } from './organizations.js';
 import { bulkProductInput, expenseInput, invoiceInput, invoiceSettingInput, loginInput, parseInput, partyInput, productInput, purchaseStockInput } from "./validation.js";
 
 const app = express();
@@ -78,6 +79,7 @@ app.post("/api/auth/login", async (req, res) => {
 
 
 app.use("/api", requireAuth);
+app.use('/api/organizations', organizationRouter);
 app.use("/api", (req, res, next) => {
   // These endpoints resolve access independently of a previously selected branch.
   if (req.method === "GET" && ["/branches", "/auth/me"].includes(req.path)) return next();
@@ -226,6 +228,7 @@ app.put("/api/branches/:id", requirePermission("*"), async (req, res) => {
       });
     } else {
       let targetUser = await db.user.findUnique({ where: { email } });
+      if (targetUser && targetUser.organizationId !== organizationId) return res.status(403).json({ error: 'User belongs to another organisation' });
       if (!targetUser) {
         const role = await db.role.upsert({
           where: { organizationId_name: { organizationId, name: "Staff" } },
@@ -1662,6 +1665,13 @@ app.post("/api/backup/restore", requirePermission("*"), async (req, res) => {
   }
 
   // Step 1: Create Auto Pre-Restore Backup
+  if (backupData.organizationId !== organizationId) return res.status(403).json({ error: 'Backup belongs to another organisation' });
+  const restoreParties = backupData.data.parties;
+  if (Array.isArray(restoreParties)) {
+    const ids = restoreParties.map((p: any) => String(p.id));
+    const foreign = await db.party.count({ where: { id: { in: ids }, OR: [{ organizationId: { not: organizationId } }, { branchId: { not: branchId } }] } });
+    if (foreign || restoreParties.some((p: any) => p.organizationId !== organizationId || p.branchId !== branchId)) return res.status(403).json({ error: 'Backup contains records outside this workspace' });
+  }
   try {
     const preBackup = await generateFullBackupData(organizationId);
     const backupsDir = path.join(process.cwd(), "backups");
@@ -1788,9 +1798,9 @@ app.use((req, res) => {
 });
 
 const port = Number(process.env.PORT || process.env.API_PORT || 4000);
-app.listen(port, "0.0.0.0", () => {
+app.listen(port, process.env.HOST || "0.0.0.0", () => {
   console.log(`Happy Bonding API running on 0.0.0.0:${port}`);
-  setupDailyBackupScheduler();
+  if (process.env.DISABLE_BACKUP_SCHEDULER !== 'true') setupDailyBackupScheduler();
   if (process.env.AUTO_SETUP_DATABASE === "true") import("child_process").then(({ exec }) => {
     exec("npx prisma db push && tsx prisma/seed.ts", (err, stdout) => {
       if (err) console.error("Auto DB push/seed warning:", err.message);

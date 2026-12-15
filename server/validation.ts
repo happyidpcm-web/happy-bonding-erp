@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Login verifies existing credentials; password creation enforces its own policy.
-export const loginInput = z.object({ email: z.string().trim().email(), password: z.string().min(1).max(256) });
+export const loginInput = z.object({ email: z.string().trim().min(3).max(254), password: z.string().min(1).max(256) });
 const optString = (maxLen?: number) => z.preprocess(v => (v === "" || v === null ? undefined : v), maxLen ? z.string().trim().max(maxLen).optional() : z.string().trim().optional());
 const optEmail = () => z.preprocess(v => (v === "" || v === null ? undefined : v), z.string().trim().email().optional());
 const optGstin = () => z.preprocess(v => (v === "" || v === null ? undefined : v), z.string().trim().length(15).optional());

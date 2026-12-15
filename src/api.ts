@@ -1,4 +1,5 @@
 import { getMobileServer, isAndroidApp } from "./utils/mobileServer";
+import { organizationStorage } from './utils/organizationStorage';
 import type { Branch, Expense, Invoice, InvoiceSetting, OwnerBranchSummary, Party, Product, StaffUser, VoucherRecord } from "./types";
 
 const getBaseUrl = () => {
@@ -100,6 +101,7 @@ async function request<T>(path: string, options?: RequestInit, timeoutMs = 30000
     }
     if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Backend unavailable. Please retry when the server is connected.");
     const body = await response.json();
+    if (token !== localStorage.getItem(TOKEN_KEY) || branch !== localStorage.getItem(BRANCH_KEY)) throw new Error('Workspace changed. Please retry in the selected organisation.');
     if (!response.ok) throw new Error(formatApiError(body));
     return body as T;
   } catch (error) {
@@ -184,6 +186,13 @@ export const api = {
     await request(`/vouchers/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
   async health() { return request<{ ok: boolean }>("/health"); },
+  async organizations() { return request<{ currentOrganizationId: string; organizations: { id: string; name: string }[] }>('/organizations'); },
+  async switchOrganization(organizationId: string) {
+    const result = await request<{ token: string; branchIds: string[] }>('/organizations/switch', { method: 'POST', body: JSON.stringify({ organizationId }) });
+    localStorage.setItem(TOKEN_KEY, result.token);
+    localStorage.setItem(BRANCH_KEY, result.branchIds[0]);
+    window.location.reload();
+  },
   async me() { return request<{ id: string; name: string; email: string; isAdmin: boolean; branchIds: string[] }>("/auth/me"); },
   async login(email: string, password: string) { const result = await request<LoginResult>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }); localStorage.setItem(TOKEN_KEY, result.token); localStorage.setItem(BRANCH_KEY, result.branchIds[0]); return result; },
   logout() { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(BRANCH_KEY); },
@@ -311,6 +320,8 @@ export const api = {
   },
   async invoiceSetting(): Promise<InvoiceSetting> {
       const res = await request<InvoiceSetting>("/settings/invoice");
+      organizationStorage.setItem('business_name', res.business?.name || 'ERP');
+      organizationStorage.setItem('business_prefix', res.invoicePrefix);
       return res;
 
   },

@@ -1,3 +1,5 @@
+import { businessName, businessPrefix, isHappyBonding } from '../../utils/businessBrand';
+import { organizationStorage } from '../../utils/organizationStorage';
 import { matchesItemSearch } from "../../utils/itemSearch";
 import { downloadPurchaseExcel, downloadPurchaseSummaryExcel } from "../../utils/purchaseExcel";
 import ownerSignatureUrl from "../../assets/owner-signature.png";
@@ -139,7 +141,7 @@ export function CreateQuotationScreen({
   };
 
   const code = type === "Sales Return" ? "SR" : type === "Credit Note" ? "CN" : type === "Delivery Challan" ? "DC" : type === "Proforma Invoice" ? "PF" : type === "Quotation" ? "QUO" : type.toUpperCase().replace(/\s+/g, "").slice(0, 2);
-  const [prefix, setPrefix] = useState(`HB/${code}/26-27/`);
+  const [prefix, setPrefix] = useState(`${businessPrefix()}/${code}/26-27/`);
   const [number, setNumber] = useState("1");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [validDays, setValidDays] = useState(30);
@@ -157,15 +159,15 @@ export function CreateQuotationScreen({
   const [showAdditionalCharges, setShowAdditionalCharges] = useState(false);
   const [overallDiscount, setOverallDiscount] = useState(0);
   const [showDiscount, setShowDiscount] = useState(false);
-  const [signatureUrl, setSignatureUrl] = useState<string>(() => localStorage.getItem("hb_digital_signature") || "");
-  const [signatoryName, setSignatoryName] = useState<string>(() => localStorage.getItem("hb_signature_name") || "");
+  const [signatureUrl, setSignatureUrl] = useState<string>(() => organizationStorage.getItem("hb_digital_signature") || "");
+  const [signatoryName, setSignatoryName] = useState<string>(() => organizationStorage.getItem("hb_signature_name") || "");
 
   // Fetch official digital signature from PostgreSQL backend database on component mount
   useEffect(() => {
     api.invoiceSetting().then(stg => {
       if (stg && stg.signatureUrl) {
         setSignatureUrl(stg.signatureUrl);
-        localStorage.setItem("hb_digital_signature", stg.signatureUrl);
+        organizationStorage.setItem("hb_digital_signature", stg.signatureUrl);
       }
     }).catch(() => {});
   }, []);
@@ -664,14 +666,14 @@ export function CreateQuotationScreen({
           {/* Dynamic Signature Block from Central Backend Settings */}
           <div style={{ marginTop: 20, textAlign: "right" }}>
             <span style={{ fontSize: 11, color: "#64748b", display: "block", marginBottom: 4 }}>
-              Authorized signatory for <strong>Happy Bonding Men's Wear</strong> ({signatoryName || "M. Saravanan"})
+              Authorized signatory for <strong>{businessName()}</strong> {signatoryName}
             </span>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <img
-                src={signatureUrl || ownerSignatureUrl}
+                src={signatureUrl || (isHappyBonding() ? ownerSignatureUrl : undefined)}
                 onError={(event) => {
                   const image = event.currentTarget;
-                  if (image.getAttribute("src") !== ownerSignatureUrl) {
+                  if (isHappyBonding() && image.getAttribute("src") !== ownerSignatureUrl) {
                     image.src = ownerSignatureUrl;
                   }
                 }}
@@ -724,33 +726,33 @@ export function QuickVoucherSettingsModal({
 }) {
   const code = type === "Sales Return" ? "SR" : type === "Credit Note" ? "CN" : type === "Delivery Challan" ? "DC" : type === "Proforma Invoice" ? "PF" : type === "Quotation" ? "QUO" : type === "Payment In" ? "PI" : "SL";
   const [prefixEnabled, setPrefixEnabled] = useState(true);
-  const [prefix, setPrefix] = useState(`HB/${code}/26-27/`);
+  const [prefix, setPrefix] = useState(`${businessPrefix()}/${code}/26-27/`);
   const [sequenceNumber, setSequenceNumber] = useState("1");
   const [showItemImage, setShowItemImage] = useState(false);
 
   const [priceHistoryEnabled, setPriceHistoryEnabled] = useState(false);
-  const [signatureUrl, setSignatureUrl] = useState(() => localStorage.getItem("hb_digital_signature") || "");
-  const [signatoryName, setSignatoryName] = useState(() => localStorage.getItem("hb_signature_name") || "");
+  const [signatureUrl, setSignatureUrl] = useState(() => organizationStorage.getItem("hb_digital_signature") || "");
+  const [signatoryName, setSignatoryName] = useState(() => organizationStorage.getItem("hb_signature_name") || "");
 
   const handleSave = async () => {
-    localStorage.setItem(`hb_settings_prefix_${type}`, prefix);
-    localStorage.setItem(`hb_settings_seq_${type}`, sequenceNumber);
-    localStorage.setItem(`hb_settings_show_img`, String(showItemImage));
-    localStorage.setItem(`hb_settings_price_history`, String(priceHistoryEnabled));
+    organizationStorage.setItem(`hb_settings_prefix_${type}`, prefix);
+    organizationStorage.setItem(`hb_settings_seq_${type}`, sequenceNumber);
+    organizationStorage.setItem(`hb_settings_show_img`, String(showItemImage));
+    organizationStorage.setItem(`hb_settings_price_history`, String(priceHistoryEnabled));
 
     if (signatureUrl) {
-      localStorage.setItem("hb_digital_signature", signatureUrl);
+      organizationStorage.setItem("hb_digital_signature", signatureUrl);
     } else {
-      localStorage.removeItem("hb_digital_signature");
+      organizationStorage.removeItem("hb_digital_signature");
     }
-    localStorage.setItem("hb_signature_name", signatoryName);
+    organizationStorage.setItem("hb_signature_name", signatoryName);
 
     try {
       const cur = await api.invoiceSetting();
       await api.saveInvoiceSetting({
         ...cur,
         signatureUrl: signatureUrl || "",
-        signatureText: `Authorized signatory for Happy Bonding Men's Wear (${signatoryName})`,
+        signatureText: `Authorized signatory for ${businessName()} (${signatoryName})`,
       });
     } catch (error) { notify(error instanceof Error ? error.message : "Settings save failed"); return; }
 

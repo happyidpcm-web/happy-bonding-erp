@@ -1,3 +1,4 @@
+import { organizationStorage } from '../../utils/organizationStorage';
 import React, { useEffect, useState } from "react";
 import { MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { useDismissibleDropdown } from "../../hooks/useDismissibleDropdown";
@@ -52,7 +53,7 @@ export function ExpensesModule({ notify, currentBranchId }: { notify: (msg: stri
       const res = await api.getExpenses();
       setExpenses(res || []);
     } catch {
-      const local = localStorage.getItem("hb_expenses");
+      const local = organizationStorage.getItem("hb_expenses");
       if (local) setExpenses(JSON.parse(local));
     }
   };

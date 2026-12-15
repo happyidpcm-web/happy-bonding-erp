@@ -44,6 +44,7 @@ enum PaymentDirection {
 }
 
 model Organization {
+  memberships OrganizationMembership[]
   id          String             @id @default(cuid())
   name        String
   phone       String?
@@ -123,6 +124,7 @@ model Branch {
 }
 
 model User {
+  organizationMemberships OrganizationMembership[]
   id             String       @id @default(cuid())
   organizationId String
   roleId         String
@@ -143,6 +145,7 @@ model User {
 }
 
 model Role {
+  organizationMemberships OrganizationMembership[]
   id             String       @id @default(cuid())
   organizationId String
   name           String
@@ -151,6 +154,17 @@ model Role {
   users          User[]
 
   @@unique([organizationId, name])
+}
+
+model OrganizationMembership {
+  userId String
+  organizationId String
+  roleId String
+  active Boolean @default(true)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  @@id([userId, organizationId])
 }
 
 model UserBranch {

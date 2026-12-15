@@ -1,3 +1,4 @@
+import { businessName, isHappyBonding } from './utils/businessBrand';
 import { useAndroidBack } from "./hooks/useAndroidBack";
 import { getMobileServer, isAndroidApp, saveMobileServer } from "./utils/mobileServer";
 import ownerSignatureUrl from "./assets/owner-signature.png";
@@ -16,6 +17,8 @@ import {
 } from "lucide-react";
 import { money } from "./data";
 import { api } from "./api";
+import { OrganizationSwitcher } from './components/OrganizationSwitcher';
+import { organizationStorage } from './utils/organizationStorage';
 import { NumberInput } from "./components/NumberInput";
 import { EditableInvoiceNumber } from "./components/EditableInvoiceNumber";
 import { DiscountInput } from "./components/DiscountInput";
@@ -231,10 +234,10 @@ export default function App() {
 
   const handleSyncNow = async () => {
     try {
-      const queued = JSON.parse(localStorage.getItem("hb_offline_queue") || "[]");
+      const queued = JSON.parse(organizationStorage.getItem("hb_offline_queue") || "[]");
       if (Array.isArray(queued) && queued.length > 0) {
         const result = await api.pushSync(queued);
-        localStorage.removeItem("hb_offline_queue");
+        organizationStorage.removeItem("hb_offline_queue");
         notify(`Online sync complete: ${result.accepted} changes uploaded`);
         return;
       }
@@ -340,8 +343,8 @@ export default function App() {
   return <div className="app-shell">
     <aside className={`sidebar ${sidebar ? "open" : ""}`}>
       <div className="brand">
-        <div className="brand-logo"><img src={happyBondingLogo} alt="Happy Bonding logo"/></div>
-        <div><strong>Happy Bonding</strong><span>Men's Wear ERP</span></div>
+        <div className="brand-logo">{isHappyBonding() ? <img src={happyBondingLogo} alt="Company logo"/> : <Building2 />}</div>
+        <div><strong>{businessName()}</strong><span>ERP</span></div>
         <button className="icon-button close-menu" onClick={() => setSidebar(false)}><X size={19}/></button>
       </div>
       <div className="new-sale-split-wrap" ref={createDropdownRef}>
@@ -487,28 +490,12 @@ export default function App() {
           </div>
         ))}
       </div>)}</nav>
-      <div className="branch-card" style={{ alignItems: "stretch", flexDirection: "column", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Building2 size={17}/>
-          <div style={{ flex: 1 }}>
-            <small>Current branch</small>
-            <strong>{currentBranch?.name || "Select Branch"}</strong>
-          </div>
-          <ChevronDown size={16}/>
-        </div>
-        <select value={currentBranchId} onChange={e => handleBranchChange(e.target.value)} style={{ width: "100%", border: "1px solid #f0d47a", borderRadius: 8, padding: "8px 10px", background: "#fff", fontSize: 12 }}>
-          {branchRows.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-        </select>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-          <button type="button" className="secondary compact" onClick={() => setBranchModalOpen(true)}>Add Branch</button>
-          <button type="button" className="secondary compact" onClick={() => setStaffModalOpen(true)}>Staff</button>
-        </div>
-      </div>
+      <OrganizationSwitcher />
     </aside>
     <main>
       <header className="topbar">
         <button aria-label="Open navigation" className="icon-button menu-button" onClick={() => setSidebar(true)}><Menu/></button>
-        <div><strong>Happy Bonding ERP</strong><span>{new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric",weekday:"long"})} · {currentBranch?.name || "Branch"} Store</span></div>
+        <div><strong>{businessName()} ERP</strong><span>{new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric",weekday:"long"})} · {currentBranch?.name || "Branch"} Store</span></div>
         <div className="top-actions">
           <button className="icon-button" title="Sync Offline Changes" onClick={handleSyncNow}><CheckSquare size={19}/></button>
           <button className="icon-button" title="Search ERP"><Search size={19}/></button>
@@ -850,7 +837,7 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
           {isAndroidApp() && <details className="mobile-server-settings"><summary>Connection settings</summary><label>Store website address<input name="serverUrl" type="url" defaultValue={getMobileServer()} placeholder="https://billing.yourdomain.com" autoCapitalize="none" autoCorrect="off" required /><small>Use the secure website address provided by your store admin.</small></label></details>}
           <label>
             Email address
-            <input name="email" type="email" placeholder="e.g. admin@happybonding.in" required />
+            <input name="email" type="text" autoComplete="username" placeholder="Username or email" required />
           </label>
           <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             Password
@@ -3084,9 +3071,9 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
             </div>
 
             <div className="ref-signature-area">
-              <span className="ref-sig-title">{setting.signatureText || `Authorized signatory for Happy Bonding Men's Wear (${localStorage.getItem("hb_signature_name") || "M. Saravanan"})`}</span>
+              <span className="ref-sig-title">{setting.signatureText || `Authorized signatory for ${businessName()}`}</span>
               <div className="ref-sig-img">
-                <img src={ownerSignatureUrl} alt="Digital Signature" style={{ height: 48, objectFit: "contain" }} />
+                {(setting.signatureUrl || isHappyBonding()) && <img src={setting.signatureUrl || ownerSignatureUrl} alt="Digital Signature" style={{ height: 48, objectFit: "contain" }} />}
               </div>
             </div>
 

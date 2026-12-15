@@ -1,3 +1,4 @@
+import { isHappyBonding } from '../utils/businessBrand';
 import React from "react";
 import ownerSignatureUrl from "../assets/owner-signature.png";
 import happyBondingLogo from "../assets/happy-bonding-logo-white.png";
@@ -74,7 +75,7 @@ export const BillOfSupplyTemplate = React.forwardRef<HTMLDivElement, { invoice: 
         {/* Header Section */}
         <div className="doc-header flex-header">
           <div className="header-left">
-            <img src={happyBondingLogo} alt="Happy Bonding" className="doc-logo" />
+            {isHappyBonding() && <img src={happyBondingLogo} alt="Company logo" className="doc-logo" />}
             <div className="shop-info font-purple">
               <h1>{setting.business?.name || "Business details unavailable"}</h1>
               <p className="subtitle">Thank you for choosing {setting.business?.name || "our store"}</p>
@@ -199,10 +200,10 @@ export const BillOfSupplyTemplate = React.forwardRef<HTMLDivElement, { invoice: 
 
             <div className="gold-signature-box">
               <div className="sig-img-wrap">
-                <img src={ownerSignatureUrl} alt="Signature" />
+                {(setting.signatureUrl || isHappyBonding()) && <img src={setting.signatureUrl || ownerSignatureUrl} alt="Signature" />}
               </div>
               <div className="sig-label">Signature</div>
-              <div className="sig-company">{setting.signatureText || "Happy Bonding Men's Wear"}</div>
+              <div className="sig-company">{setting.signatureText || setting.business?.name}</div>
             </div>
           </div>
         </div>
