@@ -16,6 +16,7 @@ import { BarcodeGeneratorModal } from "../../components/BarcodeGeneratorModal";
 import type { Invoice, Product } from "../../types";
 import { Modal } from "../../App";
 import { RateListReportScreen, StockSummaryReportScreen, LowStockSummaryReportScreen, ItemSalesSummaryReportScreen } from "../reports/Reports";
+import { FinishedGoodsStockPanel, FinishedGoodsStockScreen } from "./FinishedGoodsStockScreen";
 
 interface Offer {
   id: string;
@@ -1311,7 +1312,7 @@ export function ItemsLibraryScreen({
   );
 }
 
-export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInvoice, invoiceDetailOpen }: { rows: Product[]; invoices?: Invoice[]; setRows: (r: Product[] | ((prev: Product[]) => Product[])) => void; notify: (s: string) => void; apiMode: boolean; onOpenInvoice: (id: string) => Promise<void>; invoiceDetailOpen: boolean }) {
+export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInvoice, invoiceDetailOpen, bondcraftMode = false }: { rows: Product[]; invoices?: Invoice[]; setRows: (r: Product[] | ((prev: Product[]) => Product[])) => void; notify: (s: string) => void; apiMode: boolean; onOpenInvoice: (id: string) => Promise<void>; invoiceDetailOpen: boolean; bondcraftMode?: boolean }) {
   const [adjustItem, setAdjustItem] = useState<Product | null>(null);
   const [historyItem, setHistoryItem] = useState<Product | null>(null);
   const [query, setQuery] = useState("");
@@ -1329,7 +1330,7 @@ export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInv
   const [editingItem, setEditingItem] = useState<Product | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<(string | number)[]>([]);
   const [saving, setSaving] = useState(false);
-  const [activeSubScreen, setActiveSubScreen] = useState<"items" | "offers" | "rate_list" | "stock_summary" | "low_stock" | "item_sales" | "bulk_add_items" | "product_library" | "bulk_edit_spreadsheet" | "bulk_edit_gst_rate">("items");
+  const [activeSubScreen, setActiveSubScreen] = useState<"items" | "offers" | "rate_list" | "stock_summary" | "low_stock" | "item_sales" | "finished_goods_stock" | "bulk_add_items" | "product_library" | "bulk_edit_spreadsheet" | "bulk_edit_gst_rate">("items");
   const [purchaseBillModalOpen, setPurchaseBillModalOpen] = useState(false);
   const [bulkEditSelectModalOpen, setBulkEditSelectModalOpen] = useState(false);
   const [itemSettingsModalOpen, setItemSettingsModalOpen] = useState(false);
@@ -1564,6 +1565,10 @@ export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInv
     );
   }
 
+  if (bondcraftMode && activeSubScreen === "finished_goods_stock") {
+    return <FinishedGoodsStockScreen onBack={() => setActiveSubScreen("items")} />;
+  }
+
   return (
     <>
       {/* Items Top Heading matching Reference Image 1 */}
@@ -1580,6 +1585,10 @@ export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInv
           >
             <Tag size={15} /> Manage Offer
           </button>
+
+          {bondcraftMode && <button type="button" className="secondary" onClick={() => setActiveSubScreen("finished_goods_stock")}>
+            <PackagePlus size={15} /> Finished Goods Stock
+          </button>}
 
           <div ref={reportsRef} className="parties-reports-dropdown" style={{ position: "relative" }}>
             <button
@@ -1604,6 +1613,9 @@ export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInv
                 <button onClick={() => { setReportsDropdownOpen(false); setActiveSubScreen("item_sales"); }}>
                   Item Sales Summary
                 </button>
+                {bondcraftMode && <button onClick={() => { setReportsDropdownOpen(false); setActiveSubScreen("finished_goods_stock"); }}>
+                  Finished Goods Stock
+                </button>}
               </div>
             )}
           </div>
@@ -1621,6 +1633,9 @@ export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInv
           <button className="icon-button" title="Item Settings" onClick={() => notify("This feature is not connected to the backend yet.")}>
             <Settings size={17} />
           </button>
+          {bondcraftMode && <button className="primary purple-party-btn" onClick={() => { setEditingItem(null); setModal(true); }}>
+            <Plus size={16} /> Create Item
+          </button>}
         </div>
       </div>
 
@@ -1846,10 +1861,10 @@ export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInv
                 <Trash2 size={15} color="#dc2626" /> Delete Selected ({selectedItemIds.length})
               </button>
             )}
-
-            <button className="primary purple-party-btn" onClick={() => { setEditingItem(null); setModal(true); }}>
+            {!bondcraftMode && <button className="primary purple-party-btn" onClick={() => { setEditingItem(null); setModal(true); }}>
               <Plus size={16} /> Create Item
-            </button>
+            </button>}
+
           </div>
         </div>
 
@@ -1904,7 +1919,7 @@ export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInv
                   <td className="right">₹ {p.purchasePrice}</td>
                   <td className="right">₹ {p.mrp || p.sellingPrice}</td>
                   <td className="right" style={{ whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>
-                    <ItemActions name={p.name} onEdit={() => { setEditingItem(p); setModal(true); }} onAdjust={() => setAdjustItem(p)} onDelete={() => handleDeleteProduct(p)} />
+                    <ItemActions name={p.name} showView={bondcraftMode} onView={() => setHistoryItem(p)} onEdit={() => { setEditingItem(p); setModal(true); }} onAdjust={() => setAdjustItem(p)} onDelete={() => handleDeleteProduct(p)} />
                   </td>
                 </tr>
               ))}
@@ -1912,6 +1927,8 @@ export function Items({ rows, invoices = [], setRows, notify, apiMode, onOpenInv
           </table>
         </div>
       </article>
+
+      {bondcraftMode && <FinishedGoodsStockPanel onInventorySynced={setRows} />}
 
       {adjustItem && <AdjustStock item={adjustItem} onClose={() => setAdjustItem(null)} onSaved={stock => {
         setRows(prev => prev.map(row => row.id === adjustItem.id ? { ...row, stock } : row));

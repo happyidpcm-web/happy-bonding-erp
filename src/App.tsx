@@ -13,7 +13,7 @@ import {
   ArrowLeft, BarChart3, Banknote, Boxes, Building2, Calendar, CheckSquare, ChevronDown, ExternalLink, Eye, EyeOff, Gift, IndianRupee as CircleIndianRupee,
   ClipboardList, CreditCard, Download, FileSpreadsheet, FileText, Keyboard, LayoutDashboard, Mail, Menu, MessageCircle, MessageSquare, MoreVertical, PackagePlus,
   Pencil, Percent, Plus, Printer, Receipt, ReceiptIndianRupee, Search, Settings, Share2, ShieldCheck, ShoppingBag, ShoppingCart, Sparkles, Star, Tag, Trash2,
-  TrendingUp, Upload, UserRoundPlus, Users, UsersRound, WalletCards, X, XCircle, QrCode, History
+  TrendingUp, Upload, UserRoundPlus, Users, UsersRound, WalletCards, X, XCircle, QrCode, History, Factory, Scissors, ClipboardCheck, PackageCheck
 } from "lucide-react";
 import { money } from "./data";
 import { api } from "./api";
@@ -44,6 +44,8 @@ import { SettingsPage } from "./pages/settings/SettingsPage";
 import { DashboardLive } from "./pages/dashboard/DashboardLive";
 import { PaymentInModule } from "./pages/payment-in/PaymentInModule";
 import { GenericVoucherPage } from "./pages/vouchers/GenericVoucherPage";
+import { FactoryTrackingPage } from './pages/factory/FactoryTrackingPage';
+import { FabricInwardPage } from './pages/factory/FabricInwardPage';
 
 export function shareWhatsAppInvoice(opts: { phone?: string; partyName?: string; number: string; amount: number; paidAmount?: number; paymentMode?: string }) {
   const name = opts.partyName || "Valued Customer";
@@ -75,6 +77,12 @@ Visit us again for premium men's clothing!
 const nav: { section: string; items: { id: Page; label: string; icon: typeof LayoutDashboard }[] }[] = [
   { section: "WORKSPACE", items: [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { id: "factory_fabric", label: "Fabric Inward", icon: Factory },
+    { id: "factory_cutting", label: "Cutting", icon: Scissors },
+    { id: "factory_jobwork", label: "Stitching Job Work", icon: ClipboardCheck },
+    { id: "factory_button", label: "Gaja / Button Job Work", icon: ClipboardCheck },
+    { id: "factory_qc", label: "Ironing & Quality Check", icon: ClipboardCheck },
+    { id: "factory_finished", label: "Finished Goods", icon: PackageCheck },
     { id: "parties", label: "Parties", icon: UsersRound },
     { id: "items", label: "Items & Inventory", icon: Boxes },
     { id: "sales", label: "Sales", icon: ReceiptIndianRupee },
@@ -340,7 +348,8 @@ export default function App() {
   </div>;
   if (dataError) return <div className="erp-startup"><div className="erp-startup-card"><h1>Unable to load your workspace</h1><p role="alert">{dataError}</p><div className="erp-startup-actions"><button className="primary" onClick={() => void refreshAppData()}>Retry</button><button className="secondary" onClick={handleLogout}>Sign out</button></div></div></div>;
 
-  return <div className="app-shell">
+  const isBondcraftOrganization = businessName().trim().toLowerCase().includes("bondcraft");
+  return <div className={`app-shell${isBondcraftOrganization ? " bondcraft-org" : ""}`}>
     <aside className={`sidebar ${sidebar ? "open" : ""}`}>
       <div className="brand">
         <div className="brand-logo">{isHappyBonding() ? <img src={happyBondingLogo} alt="Company logo"/> : <Building2 />}</div>
@@ -421,7 +430,7 @@ export default function App() {
 
       <nav>{nav.map(group => <div className="nav-group" key={group.section}>
         <p>{group.section}</p>
-        {group.items.map(item => (
+        {group.items.filter(item => !item.id.startsWith('factory_') || businessName().trim().toLowerCase().includes('bondcraft')).map(item => (
           <div key={item.id}>
             <button
               className={page === item.id || (item.id === "parties" && page === "parties") || (item.id === "sales" && ["sales", "quotation", "payment_in", "sales_return", "credit_note", "delivery_challan", "proforma_invoice"].includes(page)) || (item.id === "purchases" && ["purchases", "payment_out", "purchase_return", "debit_note", "purchase_orders", "expenses"].includes(page)) ? "active" : ""}
@@ -516,9 +525,13 @@ export default function App() {
       </header>
       <section className={page === "pos" ? "page pos-page" : "page"}>
         {page === "dashboard" && <DashboardLive onOpenGroupShirts={() => go("group_shirts")} products={productRows} parties={partyRows} invoices={invoiceRows} ownerSummary={ownerSummary} onNewSale={openSalesInvoice} onSelectInvoice={openInvoiceDetail} onSeeAllTransactions={() => go("sales")}/>}
+        {page === "factory_fabric" && <FabricInwardPage notify={notify} />}
+        {["factory_cutting", "factory_jobwork", "factory_button", "factory_qc", "factory_finished"].includes(page) && <FactoryTrackingPage page={page} notify={notify} onNavigate={go} />}
         {page === "parties" && <Parties onSelectInvoice={openInvoiceDetail} invoiceDetailOpen={!!activeInvoiceModal} rows={partyRows} setRows={setPartyRows} notify={notify} apiMode={apiMode} onNavigateReport={() => setPage("reports")} autoOpenShareLedger={autoOpenShareLedger} onClearAutoOpenShareLedger={() => setAutoOpenShareLedger(false)} />} 
-        {page === "items" && <Items key={currentBranchId} rows={productRows} invoices={invoiceRows} setRows={setProductRows} notify={notify} apiMode={apiMode} invoiceDetailOpen={!!activeInvoiceModal} onOpenInvoice={async id => { const invoice = await api.sale(id); setActiveInvoiceModal(invoice); }}/>}
-        {page === "sales" && <Sales rows={invoiceRows} products={productRows} parties={partyRows} setting={invoiceSetting} setSetting={setInvoiceSetting} setRows={setInvoiceRows} setParties={setPartyRows} setProducts={setProductRows} notify={notify} key={salesView.key} initialCreate={salesView.create} onSelectInvoice={openInvoiceDetail} onNavigateReports={handleNavigateReportsFromSales}/>}
+        {page === "items" && (
+          <Items key={currentBranchId} rows={productRows} invoices={invoiceRows} setRows={setProductRows} notify={notify} apiMode={apiMode} invoiceDetailOpen={!!activeInvoiceModal} bondcraftMode={businessName().trim().toLowerCase().includes("bondcraft")} onOpenInvoice={async id => { const invoice = await api.sale(id); setActiveInvoiceModal(invoice); }} />
+        )}
+        {page === "sales" && <Sales rows={invoiceRows} products={productRows} parties={partyRows} setting={invoiceSetting} setSetting={setInvoiceSetting} setRows={setInvoiceRows} setParties={setPartyRows} setProducts={setProductRows} notify={notify} key={salesView.key} initialCreate={salesView.create} onSelectInvoice={openInvoiceDetail} onNavigateReports={handleNavigateReportsFromSales} bondcraftMode={businessName().trim().toLowerCase().includes("bondcraft")}/>}
         {page === "quotation" && <GenericVoucherPage title="Quotation / Estimate" subtitle="Create and track estimates for customers before final sale." action="+ Create Quotation" icon={FileSpreadsheet} type="Quotation" parties={partyRows} products={productRows} invoices={invoiceRows} notify={notify} />}
         {page === "payment_in" && <PaymentInModule parties={partyRows} invoices={invoiceRows} notify={notify} onDataChanged={refreshAppData} currentBranchId={currentBranchId} />}
         {page === "sales_return" && <GenericVoucherPage title="Sales Return" subtitle="Track customer garment returns & credit balances." action="+ Create Sales Return" icon={ReceiptIndianRupee} type="Sales Return" parties={partyRows} products={productRows} invoices={invoiceRows} notify={notify} />}
@@ -2102,7 +2115,7 @@ function QuickInvoiceSettingsModal({
 }
 
 type InvoiceLineDraft={product:Product;qty:number;discount:number;taxRate:number};
-function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setProducts,notify,initialCreate,onSelectInvoice,onNavigateReports}:{rows:Invoice[];products:Product[];parties:Party[];setting:InvoiceSetting;setSetting:(x:InvoiceSetting)=>void;setRows:(x:Invoice[])=>void;setParties:(x:Party[])=>void;setProducts:(x:Product[])=>void;notify:(s:string)=>void;initialCreate:boolean;onSelectInvoice:(inv:Invoice)=>void;onNavigateReports?:(reportName: string, selection?: DateRangeSelection)=>void}) {
+function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setProducts,notify,initialCreate,onSelectInvoice,onNavigateReports,bondcraftMode}:{rows:Invoice[];products:Product[];parties:Party[];setting:InvoiceSetting;setSetting:(x:InvoiceSetting)=>void;setRows:(x:Invoice[])=>void;setParties:(x:Party[])=>void;setProducts:(x:Product[])=>void;notify:(s:string)=>void;initialCreate:boolean;onSelectInvoice:(inv:Invoice)=>void;onNavigateReports?:(reportName: string, selection?: DateRangeSelection)=>void;bondcraftMode:boolean}) {
   const [activeReportView, setActiveReportView] = useState<string | null>(null);
   const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
   const [query,setQuery]=useState("");
@@ -3604,6 +3617,7 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
         <AddItemModal
           defaultTaxRate={0}
           products={products}
+          bondcraftMode={bondcraftMode}
           onProductsChanged={setProducts}
           currentLines={lines.map(l => ({
             id: String(l.product.id),
@@ -3689,19 +3703,45 @@ interface AddItemModalProps {
   products: Product[];
   priceMode?: "sales" | "purchase";
   onProductsChanged?: (rows: Product[]) => void;
+  bondcraftMode?: boolean;
   currentLines: Array<{ id: string; variantId?: string | number; name: string; qty: number; price: number; mrp: number; hsn: string; discount?: number; tax?: number }>;
   onClose: () => void;
   onApplyItems: (updatedLines: Array<{ id: string; variantId: string | number; name: string; hsn: string; mrp: number; qty: number; price: number; discount: number; tax: number; amount: number }>) => void;
   notify: (msg: string) => void;
 }
 
-export function AddItemModal({ products: initialProducts, priceMode = "sales", defaultTaxRate, onProductsChanged, currentLines, onClose, onApplyItems, notify }: AddItemModalProps) {
+export function AddItemModal({ products: initialProducts, priceMode = "sales", defaultTaxRate, onProductsChanged, currentLines, onClose, onApplyItems, notify, bondcraftMode = false }: AddItemModalProps) {
   const itemPrice = (product: Product) => priceMode === "purchase" ? product.purchasePrice : product.sellingPrice;
   const [products, setProducts] = useState(initialProducts);
   const [creatingItem, setCreatingItem] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
   const [itemError, setItemError] = useState("");
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [productLoadError, setProductLoadError] = useState("");
   useEffect(() => setProducts(initialProducts), [initialProducts]);
+  // Bring accepted factory QC stock into this branch's regular item/variant ledger
+  // before loading the invoice picker, then use the same balances as inventory.
+  useEffect(() => {
+    let active = true;
+    if (!bondcraftMode) {
+      setProducts(initialProducts);
+      setLoadingProducts(false);
+      return () => { active = false; };
+    }
+    setLoadingProducts(true);
+    setProductLoadError("");
+    const syncFinishedStock = priceMode === "sales" ? api.syncFinishedGoodsStock() : Promise.resolve({ ok: true, changedVariants: 0, stockVariants: 0 });
+    void syncFinishedStock.catch(error => {
+      if (active) setProductLoadError(error instanceof Error ? `Finished stock sync: ${error.message}` : "Finished stock could not be synced.");
+    }).then(() => api.products()).then(rows => {
+      if (!active) return;
+      setProducts(rows);
+      onProductsChanged?.(rows);
+    }).catch(error => {
+      if (active) setProductLoadError(error instanceof Error ? error.message : "Inventory items could not be loaded.");
+    }).finally(() => { if (active) setLoadingProducts(false); });
+    return () => { active = false; };
+  }, [bondcraftMode, onProductsChanged, priceMode]);
   const saveItem = async (input: ItemFormState, reset: boolean): Promise<"reset" | void> => {
     if (!input.name.trim()) { setItemError("Item name is required"); return; }
     setSavingItem(true); setItemError("");
@@ -3746,7 +3786,7 @@ export function AddItemModal({ products: initialProducts, priceMode = "sales", d
       if (selectedCategory !== "All" && p.category !== selectedCategory) return false;
       if (showOnlySelected && !(qtyMap[String(p.id)] > 0)) return false;
       if (searchQuery.trim()) {
-        return matchesItemSearch(searchQuery, [p.name, p.sku, p.hsnCode, p.category]);
+        return matchesItemSearch(searchQuery, bondcraftMode ? [p.name, p.color, p.size, p.sku, p.hsnCode, p.category] : [p.name, p.sku, p.hsnCode, p.category]);
       }
       return true;
     });
@@ -3778,10 +3818,11 @@ export function AddItemModal({ products: initialProducts, priceMode = "sales", d
       if (prod) {
         const current = currentLines.find(line => String(line.variantId ?? line.id) === id);
         const price = current?.price ?? itemPrice(prod);
+        const productLabel = `${prod.name}${prod.color ? ` · ${prod.color}` : ""}${prod.size && prod.size !== "-" ? ` · ${prod.size}` : ""}`;
         newLines.push({
           id: "L-" + id,
           variantId: prod.id,
-          name: prod.name,
+          name: bondcraftMode ? productLabel : prod.name,
           hsn: current?.hsn ?? prod.hsnCode ?? "6205",
           mrp: current?.mrp ?? prod.mrp,
           qty,
@@ -3847,6 +3888,8 @@ export function AddItemModal({ products: initialProducts, priceMode = "sales", d
               </tr>
             </thead>
             <tbody>
+              {loadingProducts && <tr><td colSpan={6} className="add-items-empty-state">Loading branch inventory and syncing QC accepted stock…</td></tr>}
+              {!loadingProducts && productLoadError && !filteredProducts.length && <tr><td colSpan={6} className="add-items-empty-state">{productLoadError}</td></tr>}
               {filteredProducts.map(prod => {
                 const qty = qtyMap[String(prod.id)] || 0;
                 const isOutOfStock = priceMode !== "purchase" && prod.stock <= 0;
@@ -3854,6 +3897,7 @@ export function AddItemModal({ products: initialProducts, priceMode = "sales", d
                   <tr key={prod.id}>
                     <td>
                       <strong style={{ display: "block", color: "#0f172a" }}>{prod.name}</strong>
+                      {bondcraftMode && (prod.color || (prod.size && prod.size !== "-")) && <small style={{ display: "block", color: "#64748b" }}>{[prod.color, prod.size !== "-" ? prod.size : ""].filter(Boolean).join(" · ")}</small>}
                       {isOutOfStock && <span className="insufficient-stock-badge">Insufficient stock</span>}
                     </td>
                     <td style={{ color: "#64748b" }}>{prod.sku}</td>

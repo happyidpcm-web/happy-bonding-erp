@@ -23,6 +23,8 @@ import { transactionsRouter } from "./transactions.js";
 import { groupShirtsRouter } from "./group-shirts.js";
 import { hbAccountRouter } from "./hb-account.js";
 import { organizationRouter } from './organizations.js';
+import { factoryTrackingRouter } from './factory-tracking.js';
+import { fabricPurchasesRouter } from './fabric-purchases.js';
 import { bulkProductInput, expenseInput, invoiceInput, invoiceSettingInput, loginInput, parseInput, partyInput, productInput, purchaseStockInput } from "./validation.js";
 
 const app = express();
@@ -80,6 +82,8 @@ app.post("/api/auth/login", async (req, res) => {
 
 app.use("/api", requireAuth);
 app.use('/api/organizations', organizationRouter);
+app.use('/api/factory-tracking', factoryTrackingRouter);
+app.use('/api/fabric-purchases', fabricPurchasesRouter);
 app.use("/api", (req, res, next) => {
   // These endpoints resolve access independently of a previously selected branch.
   if (req.method === "GET" && ["/branches", "/auth/me"].includes(req.path)) return next();

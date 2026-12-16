@@ -44,6 +44,9 @@ enum PaymentDirection {
 }
 
 model Organization {
+  fabricPurchaseInvoices FabricPurchaseInvoice[]
+  fabricStockRolls FabricStockRoll[]
+  factoryTrackingRecords FactoryTrackingRecord[]
   memberships OrganizationMembership[]
   id          String             @id @default(cuid())
   name        String
@@ -84,6 +87,9 @@ model Organization {
 }
 
 model Branch {
+  fabricPurchaseInvoices FabricPurchaseInvoice[]
+  fabricStockRolls FabricStockRoll[]
+  factoryTrackingRecords FactoryTrackingRecord[]
   id                 String          @id @default(cuid())
   organizationId     String
   code               String
@@ -154,6 +160,99 @@ model Role {
   users          User[]
 
   @@unique([organizationId, name])
+}
+
+model FactoryTrackingRecord {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  stage String
+  batchNumber String
+  itemName String
+  quantity Decimal @db.Decimal(14, 3)
+  unit String
+  status String @default("PENDING")
+  vendor String?
+  processDate DateTime @default(now())
+  expectedDate DateTime?
+  notes String?
+  stockRollId String?
+  fabricMetersUsed Decimal? @db.Decimal(14, 3)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  stockRoll FabricStockRoll? @relation(fields: [stockRollId], references: [id], onDelete: SetNull)
+  @@index([organizationId, branchId, stage, processDate])
+  @@index([organizationId, branchId, batchNumber])
+}
+
+model FabricPurchaseInvoice {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  supplierName String
+  supplierGstin String?
+  supplierStateCode String
+  invoiceNumber String
+  supplierInvoiceNumber String?
+  invoiceDate DateTime
+  paymentTermsDays Int @default(30)
+  dueDate DateTime?
+  subtotal Decimal @db.Decimal(14, 2)
+  cgstTotal Decimal @default(0) @db.Decimal(14, 2)
+  sgstTotal Decimal @default(0) @db.Decimal(14, 2)
+  igstTotal Decimal @default(0) @db.Decimal(14, 2)
+  grandTotal Decimal @db.Decimal(14, 2)
+  notes String?
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  lines FabricPurchaseLine[]
+  @@unique([organizationId, branchId, invoiceNumber])
+  @@index([organizationId, branchId, invoiceDate])
+}
+
+model FabricPurchaseLine {
+  id String @id @default(cuid())
+  invoiceId String
+  fabricName String
+  hsnCode String?
+  color String
+  rollNumber String?
+  width String?
+  gsm String?
+  meterQty Decimal @db.Decimal(14, 3)
+  ratePerMeter Decimal @db.Decimal(14, 2)
+  taxRate Decimal @db.Decimal(5, 2)
+  taxableAmount Decimal @db.Decimal(14, 2)
+  cgst Decimal @default(0) @db.Decimal(14, 2)
+  sgst Decimal @default(0) @db.Decimal(14, 2)
+  igst Decimal @default(0) @db.Decimal(14, 2)
+  total Decimal @db.Decimal(14, 2)
+  invoice FabricPurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  stockRoll FabricStockRoll?
+  @@index([invoiceId])
+}
+
+model FabricStockRoll {
+  id String @id @default(cuid())
+  organizationId String
+  branchId String
+  invoiceLineId String @unique
+  fabricName String
+  color String
+  rollNumber String?
+  width String?
+  gsm String?
+  receivedMeters Decimal @db.Decimal(14, 3)
+  availableMeters Decimal @db.Decimal(14, 3)
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  invoiceLine FabricPurchaseLine @relation(fields: [invoiceLineId], references: [id], onDelete: Cascade)
+  cuttingRecords FactoryTrackingRecord[]
+  @@index([organizationId, branchId, fabricName, color])
 }
 
 model OrganizationMembership {

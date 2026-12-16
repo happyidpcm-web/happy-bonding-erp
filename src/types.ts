@@ -2,7 +2,8 @@ export type Page =
   | "group_shirts" | "daily_summary" | "hb_account_transactions"
   | "dashboard" | "parties" | "items" | "sales" | "purchases" | "reports" | "cash" | "pos" | "staff" | "settings"
   | "quotation" | "payment_in" | "sales_return" | "credit_note" | "delivery_challan" | "proforma_invoice"
-  | "payment_out" | "purchase_return" | "debit_note" | "purchase_orders" | "expenses" | "reminders";
+  | "payment_out" | "purchase_return" | "debit_note" | "purchase_orders" | "expenses" | "reminders"
+  | "factory_fabric" | "factory_cutting" | "factory_jobwork" | "factory_button" | "factory_qc" | "factory_finished";
 
 export interface VoucherRecord {
   id: string;
@@ -30,7 +31,7 @@ export interface Expense {
 
 export interface Product {
   id: string | number; name: string; sku: string; category: string; size: string;
-  stock: number; purchasePrice: number; sellingPrice: number; mrp: number; hsnCode?: string; taxRate?: number; unit?: string;
+  stock: number; purchasePrice: number; sellingPrice: number; mrp: number; hsnCode?: string; taxRate?: number; unit?: string; color?: string;
 }
 
 export interface Party {

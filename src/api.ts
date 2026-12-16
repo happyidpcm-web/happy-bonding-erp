@@ -18,9 +18,13 @@ const TOKEN_KEY = "hb_erp_token";
 const BRANCH_KEY = "hb_erp_branch";
 
 type LoginResult = { token: string; branchIds: string[]; branches?: Branch[]; user: { id: string; name: string; email: string; role?: string } };
+export type FactoryTrackingRecord = { id: string; stage: string; batchNumber: string; itemName: string; quantity: number; unit: 'METER' | 'PIECE'; status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED'; vendor?: string | null; processDate: string; expectedDate?: string | null; notes?: string | null; stockRollId?: string | null; fabricMetersUsed?: number | null; stockRoll?: { id: string; fabricName: string; color: string; rollNumber?: string | null; receivedMeters: number; availableMeters: number; purchaseInvoiceNumber: string } | null };
+export type FabricInvoiceLine = { id?: string; fabricName: string; hsnCode?: string | null; color: string; rollNumber?: string; width?: string; gsm?: string; meterQty: number; ratePerMeter: number; taxRate: number; taxableAmount?: number; cgst?: number; sgst?: number; igst?: number; total?: number; stockRoll?: { id: string; receivedMeters: number; availableMeters: number } | null };
+export type FabricPurchaseInvoice = { id: string; supplierName: string; supplierGstin?: string | null; supplierStateCode: string; invoiceNumber: string; supplierInvoiceNumber?: string | null; invoiceDate: string; paymentTermsDays: number; dueDate?: string | null; subtotal: number; cgstTotal: number; sgstTotal: number; igstTotal: number; grandTotal: number; notes?: string | null; lines: FabricInvoiceLine[] };
+export type FabricStockRoll = { id: string; invoiceLineId?: string; fabricName: string; color: string; rollNumber?: string | null; width?: string | null; gsm?: string | null; receivedMeters: number; availableMeters: number; purchaseInvoiceNumber?: string };
 type PartyRow = { id:string; name:string; phone:string|null; type:string; openingBalance:string; openingBalanceType?:string|null; email?:string|null; gstin?:string|null; pan?:string|null; category?:string|null; address?:string|null; shippingAddress?:string|null; sameAsBilling?:boolean|null; creditPeriodDays?:number|null; creditLimit?:string|null; contactPersonName?:string|null; contactPersonDob?:string|null; bankName?:string|null; bankAccountName?:string|null; bankAccountNumber?:string|null; bankIfsc?:string|null; bankBranch?:string|null; customBirthday?:string|null; customKovilThiruvila?:string|null };
 type PartyInput = Partial<Omit<Party, "id" | "balance">> & { name: string; phone?: string; type: Party["type"]; openingBalance?: number };
-type ProductRow = { id:string;sku:string;size:string|null;purchasePrice:string;sellingPrice:string;mrp:string;product:{name:string;category:string;hsnCode:string;taxRate:{rate:string}};balances:Array<{quantity:string}> };
+type ProductRow = { id:string;sku:string;size:string|null;color?:string|null;purchasePrice:string;sellingPrice:string;mrp:string;product:{name:string;category:string;hsnCode:string;taxRate:{rate:string}};balances:Array<{quantity:string}> };
 type SalesRow = {
   id: string;
   invoiceNumber: string;
@@ -115,6 +119,8 @@ async function request<T>(path: string, options?: RequestInit, timeoutMs = 30000
   } finally { window.clearTimeout(timeout); }
 }
 
+const finishedStockSyncs = new Map<string, Promise<{ ok: boolean; changedVariants: number; stockVariants: number }>>();
+
 export const api = {
   hbAccountSummary: () => request<import("./pages/hb-account/types").HBAccountSummary>("/hb-account-transactions"),
   setHBAccountOpeningAmount: (openingAmount: number) => request<import("./pages/hb-account/types").HBAccountSummary>("/hb-account-transactions/opening", { method: "PUT", body: JSON.stringify({ openingAmount }) }),
@@ -186,6 +192,26 @@ export const api = {
     await request(`/vouchers/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
   async health() { return request<{ ok: boolean }>("/health"); },
+  async factoryTracking(stage?: string) { return request<FactoryTrackingRecord[]>(`/factory-tracking${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`); },
+  async syncFinishedGoodsStock() {
+    const key = `${localStorage.getItem(TOKEN_KEY) || ''}:${localStorage.getItem(BRANCH_KEY) || ''}`;
+    const pending = finishedStockSyncs.get(key);
+    if (pending) return pending;
+    const sync = request<{ ok: boolean; changedVariants: number; stockVariants: number }>('/factory-tracking/sync-finished-stock', { method: 'POST', body: JSON.stringify({}) })
+      .finally(() => { if (finishedStockSyncs.get(key) === sync) finishedStockSyncs.delete(key); });
+    finishedStockSyncs.set(key, sync);
+    return sync;
+  },
+  async createFactoryTracking(input: Omit<FactoryTrackingRecord, 'id' | 'processDate'> & { processDate?: string }) { return request<FactoryTrackingRecord>('/factory-tracking', { method: 'POST', body: JSON.stringify(input) }); },
+  async updateFactoryCuttingRecord(id: string, input: { batchNumber: string; itemName: string; quantity: number; vendor?: string; expectedDate?: string; notes?: string; stockRollId: string; fabricMetersUsed: number }) { return request<FactoryTrackingRecord>(`/factory-tracking/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }); },
+  async updateFactoryTrackingRecord(id: string, input: { batchNumber: string; itemName: string; quantity: number; vendor?: string; expectedDate?: string; notes?: string }) { return request<FactoryTrackingRecord>(`/factory-tracking/${encodeURIComponent(id)}/general`, { method: 'PUT', body: JSON.stringify(input) }); },
+  async deleteFactoryTrackingRecord(id: string) { return request<{ ok: boolean }>(`/factory-tracking/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
+  async updateFactoryTrackingStatus(id: string, status: FactoryTrackingRecord['status']) { return request<FactoryTrackingRecord>(`/factory-tracking/${encodeURIComponent(id)}/status`, { method: 'PUT', body: JSON.stringify({ status }) }); },
+  async fabricPurchaseInvoices() { return request<FabricPurchaseInvoice[]>('/fabric-purchases/invoices'); },
+  async fabricStock() { return request<FabricStockRoll[]>('/fabric-purchases/stock'); },
+  async createFabricPurchaseInvoice(input: Omit<FabricPurchaseInvoice, 'id' | 'subtotal' | 'cgstTotal' | 'sgstTotal' | 'igstTotal' | 'grandTotal'>) { return request<FabricPurchaseInvoice>('/fabric-purchases/invoices', { method: 'POST', body: JSON.stringify(input) }); },
+  async updateFabricPurchaseInvoice(id: string, input: Omit<FabricPurchaseInvoice, 'id' | 'subtotal' | 'cgstTotal' | 'sgstTotal' | 'igstTotal' | 'grandTotal'>) { return request<FabricPurchaseInvoice>(`/fabric-purchases/invoices/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }); },
+  async deleteFabricPurchaseInvoice(id: string) { return request<{ ok: boolean }>(`/fabric-purchases/invoices/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
   async organizations() { return request<{ currentOrganizationId: string; organizations: { id: string; name: string }[] }>('/organizations'); },
   async switchOrganization(organizationId: string) {
     const result = await request<{ token: string; branchIds: string[] }>('/organizations/switch', { method: 'POST', body: JSON.stringify({ organizationId }) });
@@ -431,7 +457,7 @@ export const api = {
 };
 
 function partyFromApi(x: PartyRow): Party { return { id:x.id,name:x.name,phone:x.phone??"",type:x.type==="SUPPLIER"?"Supplier":"Customer",balance:Number(x.openingBalance),openingBalanceType:x.openingBalanceType==="TO_PAY"?"TO_PAY":"TO_COLLECT",email:x.email??"",gstin:x.gstin??"",pan:x.pan??"",category:x.category??"",address:x.address??"",shippingAddress:x.shippingAddress??"",sameAsBilling:x.sameAsBilling??true,creditPeriodDays:x.creditPeriodDays??30,creditLimit:Number(x.creditLimit??0),contactPersonName:x.contactPersonName??"",contactPersonDob:x.contactPersonDob??"",bankName:x.bankName??"",bankAccountName:x.bankAccountName??"",bankAccountNumber:x.bankAccountNumber??"",bankIfsc:x.bankIfsc??"",bankBranch:x.bankBranch??"",customBirthday:x.customBirthday??"",customKovilThiruvila:x.customKovilThiruvila??""}; }
-function productFromApi(x: ProductRow): Product { return {id:x.id,name:x.product.name,sku:x.sku,category:x.product.category,size:x.size??"-",stock:Number(x.balances[0]?.quantity??0),purchasePrice:Number(x.purchasePrice),sellingPrice:Number(x.sellingPrice),mrp:Number(x.mrp),hsnCode:x.product.hsnCode,taxRate:Number(x.product.taxRate.rate)}; }
+function productFromApi(x: ProductRow): Product { return {id:x.id,name:x.product.name,sku:x.sku,category:x.product.category,size:x.size??"-",color:x.color??undefined,stock:Number(x.balances[0]?.quantity??0),purchasePrice:Number(x.purchasePrice),sellingPrice:Number(x.sellingPrice),mrp:Number(x.mrp),hsnCode:x.product.hsnCode,taxRate:Number(x.product.taxRate.rate)}; }
 export function saleFromApi(x: SalesRow): Invoice {
   // Invoice date is a calendar date; midnight UTC is not the billing time.
   const d = new Date(x.invoiceDate);
