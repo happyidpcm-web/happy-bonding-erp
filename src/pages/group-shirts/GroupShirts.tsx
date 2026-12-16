@@ -12,10 +12,24 @@ const emptyOrder = (): GroupShirtInput => ({ groupName: "", customerName: "", ph
 const emptyCost = () => ({ type: "FABRIC" as GroupShirtCostType, supplier: "", description: "", quantity: 0, unit: "metres", amount: 0, purchaseAt: localDateTime(), invoiceReference: "", notes: "", paidAmount: 0, method: "CASH" as "CASH" | "UPI", paidAt: localDateTime(), reference: "" });
 
 async function readPhoto(file: File): Promise<string> {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) throw new Error("Choose a JPG, PNG or WebP photo under 10 MB.");
-  const url = URL.createObjectURL(file);
+  if (file.size > 10 * 1024 * 1024) throw new Error("Choose a photo under 10 MB.");
+  const isHeic = /\.(heic|heif)$/i.test(file.name) || ["image/heic", "image/heif", "image/heic-sequence", "image/heif-sequence"].includes(file.type.toLowerCase());
+  const isSupported = ["image/jpeg", "image/png", "image/webp"].includes(file.type.toLowerCase());
+  if (!isHeic && !isSupported) throw new Error("Choose a JPG, PNG, WebP or HEIC photo under 10 MB.");
+  let source: Blob = file;
+  if (isHeic) {
+    try {
+      const { default: convertHeic } = await import("heic2any");
+      const converted = await convertHeic({ blob: file, toType: "image/jpeg", quality: 0.9 });
+      source = Array.isArray(converted) ? converted[0] : converted;
+    } catch {
+      throw new Error("This HEIC photo could not be converted. Please choose another photo or save it as JPG.");
+    }
+  }
+  const url = URL.createObjectURL(source);
   try {
-    const image = new Image(); image.src = url; await image.decode();
+    const image = new Image(); image.src = url;
+    try { await image.decode(); } catch { throw new Error("This photo could not be read. Please choose a JPG, PNG or WebP image."); }
     const scale = Math.min(1, 1000 / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas"); canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
     const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("Unable to process photo.");
@@ -39,7 +53,7 @@ function Photo({ value, onChange, label }: { value: string; onChange?: (value: s
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   return <div className="gs-photo">
     {value && <a href={value} target="_blank" rel="noreferrer"><img src={value} alt={label} /></a>}
-    {onChange && <><span className="gs-photo-title">{busy ? "Processing photo..." : label}</span><div className="gs-photo-options">{([['Gallery', false], ['Camera', true]] as const).map(([source, capture]) => <label key={source} className="gs-photo-source">{source}<input aria-label={source + ': ' + label} type="file" accept={capture ? "image/*" : "image/jpeg,image/png,image/webp"} capture={capture ? "environment" : undefined} disabled={busy} onChange={async e => {
+    {onChange && <><span className="gs-photo-title">{busy ? "Processing photo..." : label}</span><div className="gs-photo-options">{([['Gallery', false], ['Camera', true]] as const).map(([source, capture]) => <label key={source} className="gs-photo-source">{source}<input aria-label={source + ': ' + label} type="file" accept={capture ? "image/*" : "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"} capture={capture ? "environment" : undefined} disabled={busy} onChange={async e => {
       const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
       setBusy(true); setError(""); try { onChange(await readPhoto(file)); } catch (err) { setError(err instanceof Error ? err.message : "Photo upload failed"); } finally { setBusy(false); }
     }} /></label>)}</div>{value && <button type="button" onClick={() => onChange("")}>Remove photo</button>}</>}
@@ -353,7 +367,7 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
         <label>Sleeve mix<input readOnly value={sleeveTotals.half && sleeveTotals.full ? "Half & full sleeve" : sleeveTotals.full ? "Full sleeve" : "Half sleeve"} /></label>
         <label>Printing / embroidery details<input maxLength={1000} placeholder="Logo, names, placement, print colour" value={draft.printing} onChange={e => field("printing", e.target.value)} /></label>
       </div><Photo value={draft.photo} label="Upload main shirt photo" onChange={readonly ? undefined : value => field("photo", value)} />
-      <p>JPG, PNG or WebP, up to 10 MB. Photos are resized before saving.</p>
+      <p>JPG, PNG, WebP or HEIC, up to 10 MB. Photos are resized before saving.</p>
       </fieldset>
 
       {["Kids sizes", "Adult sizes"].map((title, group) => <fieldset disabled={readonly || saving} className="gs-card" key={title}><legend>{title}</legend><div className="gs-sizes gs-compact">
