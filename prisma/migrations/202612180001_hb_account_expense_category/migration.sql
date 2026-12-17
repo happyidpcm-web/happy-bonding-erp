@@ -1,0 +1,2 @@
+ALTER TABLE "HBAccountEntry"
+ADD COLUMN "category" TEXT NOT NULL DEFAULT 'Other';
