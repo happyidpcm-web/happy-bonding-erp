@@ -131,7 +131,7 @@ export function groupShirtAmountTotals(orders: GroupShirtInput[], openingAmount:
   }, { fabricPurchase: 0, vestiPurchase: 0, stitching: 0, otherProduction: 0, productionCost: 0 });
   const manualExpenses = otherExpenses;
   const totalInward = amountInward;
-  const totalExpenses = manualExpenses;
+  const totalExpenses = round(manualExpenses + paidProductionExpenses);
   return {
     amountInward, otherExpenses: manualExpenses,
     manualInward: amountInward, customerCollections, customerCash, customerUpi, manualExpenses, paidProductionExpenses,

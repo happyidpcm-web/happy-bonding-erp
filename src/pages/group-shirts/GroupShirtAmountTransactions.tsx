@@ -170,7 +170,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
 
     {activeSection === "cash" && <section className="gs-cash-section" aria-label="Amount inward and other expenses">
       <div className="gs-list-toolbar"><div><h2>{selectedAmountCard} transactions</h2><span>{selectedLedgerRows.length} entries</span></div><DateRangeFilter value={cashDateFilter} range={cashDateRange} onChange={setCashDateFilter} onRangeChange={setCashDateRange} showTime={false} /></div>
-      {(selectedAmountCard === "Available amount" || selectedAmountCard === "Amount inward" || selectedAmountCard === "Other expenses") && <form className="gs-cash-form" onSubmit={event => void saveEntry(event)}>
+      <form className="gs-cash-form" onSubmit={event => void saveEntry(event)}>
         <fieldset disabled={loading || saving || savingEntry}>
           <div className="gs-cash-kind" role="group" aria-label="Entry type">
             <button type="button" aria-pressed={entryType === "INWARD"} onClick={() => setEntryType("INWARD")}>+ Amount inward</button>
@@ -184,7 +184,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
           </div>
           <p className="gs-cash-help">{entryType === "INWARD" ? "This amount will be added to the available amount." : "This amount will be deducted from the available amount. Enter only expenses not already included in production costs."}</p>
         </fieldset>
-      </form>}
+      </form>
       <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Source / order</th><th>Description</th><th className="gs-number">Amount</th></tr></thead>
         <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : selectedLedgerRows.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No {selectedAmountCard.toLowerCase()} transactions match this date range.</td></tr> : selectedLedgerRows.map(row => <tr key={row.id}><td>{row.date ? new Date(row.date.length === 10 ? `${row.date}T00:00:00` : row.date).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "—"}</td><td>{row.type}{row.method && <small>{row.method}</small>}</td><td>{row.source}</td><td>{row.description}</td><td className={`gs-number ${row.negative ? "gs-loss-text" : "gs-profit-text"}`}>{row.negative ? "−" : "+"}{money(row.amount)}</td></tr>)}</tbody>
       </table></div>
