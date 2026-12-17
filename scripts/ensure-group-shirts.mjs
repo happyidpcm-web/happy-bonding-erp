@@ -11,6 +11,7 @@ const migrations = [
   '202611250001_group_shirt_amount_opening',
   '202611250002_group_shirt_cost_payment_status',
   '202612030001_group_shirt_cash_entries',
+  '202612170001_group_shirt_cash_expense_category',
   '202612030002_group_shirt_status_times',
   '202612050001_group_shirt_payments',
   '202612050002_group_shirt_payment_kind',
