@@ -495,8 +495,16 @@ app.get("/api/sync/status", async (req, res) => {
 app.post("/api/sync/push", async (req, res) => {
   const organizationId = req.session!.organizationId;
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  const batch = items.slice(0, 500);
+  const allowedBranchIds = new Set(req.session!.branchIds);
+  const requestedBranchIds = new Set(batch
+    .map((item: any) => item?.branchId == null || item.branchId === "" ? null : String(item.branchId))
+    .filter((branchId: string | null): branchId is string => branchId !== null));
+  if ([...requestedBranchIds].some(branchId => !allowedBranchIds.has(branchId))) {
+    return res.status(403).json({ error: "Offline sync contains a branch outside your organisation access." });
+  }
   const rows = await db.offlineSyncQueue.createMany({
-    data: items.slice(0, 500).map((item: any) => ({
+    data: batch.map((item: any) => ({
       organizationId,
       branchId: item.branchId ? String(item.branchId) : null,
       entityType: String(item.entityType ?? "Unknown"),
