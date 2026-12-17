@@ -1,1 +1,2 @@
-ALTER TABLE "GroupShirtCashEntry"`r`nADD COLUMN "category" TEXT NOT NULL DEFAULT 'Other';
+ALTER TABLE "GroupShirtCashEntry"
+ADD COLUMN "category" TEXT NOT NULL DEFAULT 'Other';
