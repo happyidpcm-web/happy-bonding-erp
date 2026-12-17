@@ -12,6 +12,7 @@ try {
     .split(';').map(statement => statement.trim()).filter(Boolean);
   await prisma.$transaction(async tx => {
     for (const statement of statements) await tx.$executeRawUnsafe(statement);
+    await tx.$executeRawUnsafe('ALTER TABLE "HBAccountEntry" ADD COLUMN IF NOT EXISTS "category" TEXT NOT NULL DEFAULT \'Other\'');
     await tx.hBAccountOpening.findFirst();
     await tx.hBAccountEntry.findFirst();
   });

@@ -2,10 +2,12 @@ import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db.js";
 import { requireBranch, requirePermission } from "./auth.js";
+import { hbExpenseCategories } from "../src/pages/hb-account/types.js";
 
 const openingInput = z.object({ openingAmount: z.number().min(0).max(100000000) }).strict();
 const entryInput = z.object({
   type: z.enum(["INWARD", "EXPENSE"]),
+  category: z.enum(hbExpenseCategories).default("Other"),
   amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001, "Use at most two decimal places."),
   date: z.iso.date(),
   description: z.string().trim().min(1).max(500),
