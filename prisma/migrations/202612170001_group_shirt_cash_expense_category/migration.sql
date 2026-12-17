@@ -1,0 +1,1 @@
+ALTER TABLE "GroupShirtCashEntry"`r`nADD COLUMN "category" TEXT NOT NULL DEFAULT 'Other';
