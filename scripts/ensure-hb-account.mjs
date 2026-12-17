@@ -13,6 +13,7 @@ try {
   await prisma.$transaction(async tx => {
     for (const statement of statements) await tx.$executeRawUnsafe(statement);
     await tx.$executeRawUnsafe('ALTER TABLE "HBAccountEntry" ADD COLUMN IF NOT EXISTS "category" TEXT NOT NULL DEFAULT \'Other\'');
+    await tx.$executeRawUnsafe('UPDATE "HBAccountEntry" SET "category" = CASE "category" WHEN \'Bonacraft\' THEN \'Bondcraft\' WHEN \'EM\' THEN \'EMI\' ELSE "category" END WHERE "category" IN (\'Bonacraft\', \'EM\')');
     await tx.hBAccountOpening.findFirst();
     await tx.hBAccountEntry.findFirst();
   });
