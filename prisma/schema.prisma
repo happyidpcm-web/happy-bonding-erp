@@ -926,6 +926,7 @@ model GroupShirtCashEntry {
   organizationId String
   branchId String
   type String
+  category String @default("Other")
   amount Float
   date String
   description String

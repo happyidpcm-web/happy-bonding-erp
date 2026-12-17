@@ -1,7 +1,7 @@
 import { Router, type Request } from "express";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { groupShirtAmountTotals, orderAmounts, paidProductionAmounts, productionAmounts, productionPaymentStatuses, shirtSizes, orderStatuses, stitchingPaymentStatuses, type GroupShirtInput, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtProductionPayment } from "../src/pages/group-shirts/types.js";
+import { groupShirtAmountTotals, groupShirtExpenseCategories, orderAmounts, paidProductionAmounts, productionAmounts, productionPaymentStatuses, shirtSizes, orderStatuses, stitchingPaymentStatuses, type GroupShirtInput, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtProductionPayment } from "../src/pages/group-shirts/types.js";
 import { z } from "zod";
 import { db } from "./db.js";
 import { requireBranch, requirePermission } from "./auth.js";
@@ -58,6 +58,7 @@ const groupShirtCostCreateInput = groupShirtCostInput.extend({ initialPayment: g
 const groupShirtEditInput = z.object({ reason: z.string().trim().min(3).max(500), amount: z.number().positive().max(100000000).optional(), method: z.enum(["CASH", "UPI"]).optional(), date: z.iso.date().optional(), paymentAt: z.iso.datetime().optional(), reference: z.string().trim().max(150).optional(), void: z.boolean().optional() }).strict();
 export const groupShirtCashInput = z.object({
   type: z.enum(["INWARD", "EXPENSE"]),
+  category: z.enum(groupShirtExpenseCategories).default("Other"),
   amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001, "Use at most two decimal places."),
   date: z.iso.date(),
   description: z.string().trim().min(1).max(500),

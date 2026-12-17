@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, IndianRupee, Landmark, Pencil, ReceiptText, Scissors, Shirt, WalletCards } from "lucide-react";
+import { ArrowLeft, IndianRupee, Landmark, Pencil, PieChart, ReceiptText, Scissors, Shirt, WalletCards, X } from "lucide-react";
 import { DateRangeFilter } from "../../components/DateRangeFilter";
 import { api } from "../../api";
 import { money } from "../../data";
 import { isInvoiceInDateRange, type CustomDateRange } from "../../utils/invoiceDateRange";
-import { normalizedStatus, orderAmounts, statusLabel, type GroupShirtOrder, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtAccountEntry } from "./types";
+import { groupShirtExpenseCategories, normalizedStatus, orderAmounts, statusLabel, type GroupShirtOrder, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtAccountEntry } from "./types";
 import "./group-shirts.css";
 
 const emptySummary: GroupShirtAmountSummary = {
@@ -14,7 +14,7 @@ const emptySummary: GroupShirtAmountSummary = {
   stitching: 0, otherProduction: 0, productionCost: 0, shirtProfit: 0, transactions: [],
 };
 
-type AmountLedgerRow = { id: string; date: string; type: string; source: string; description: string; amount: number; negative?: boolean; method?: string };
+type AmountLedgerRow = { id: string; date: string; type: string; source: string; description: string; amount: number; negative?: boolean; method?: string; category?: string };
 
 export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPayment, activeSection, onSectionChange }: { onBack: () => void; onViewOrder: (id: string) => void; onEditPayment: (id: string) => void; activeSection: "cash" | "production" | "delivered" | null; onSectionChange: (section: "cash" | "production" | "delivered" | null) => void }) {
   const [orders, setOrders] = useState<GroupShirtOrder[]>([]);
@@ -28,6 +28,8 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
   const [entryAmount, setEntryAmount] = useState("");
   const [entryDate, setEntryDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
   const [description, setDescription] = useState("");
+  const [category, setCategory] = useState<(typeof groupShirtExpenseCategories)[number]>("Other");
+  const [showExpenseChart, setShowExpenseChart] = useState(false);
   const [savingEntry, setSavingEntry] = useState(false);
   const [cashDateFilter, setCashDateFilter] = useState("All");
   const [cashDateRange, setCashDateRange] = useState<CustomDateRange>({ from: "", to: "" });
@@ -52,7 +54,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     }
     setSavingEntry(true); setError(""); setMessage("");
     try {
-      setSummary(await api.addGroupShirtCashEntry({ type: entryType, amount, date: entryDate, description: description.trim() }));
+      setSummary(await api.addGroupShirtCashEntry({ type: entryType, category: entryType === "EXPENSE" ? category : undefined, amount, date: entryDate, description: description.trim() }));
       setEntryAmount(""); setDescription("");
       setMessage(entryType === "INWARD" ? "Amount inward saved and added to available amount." : "Other expense saved and deducted from available amount.");
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to save entry."); }
@@ -92,6 +94,9 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     ["Stitching", summary.stitching, Scissors, "expense"],
     ["Shirt profit", summary.shirtProfit, IndianRupee, summary.shirtProfit < 0 ? "loss" : "profit"],
   ] as const;
+  const expenseTotals = groupShirtExpenseCategories.map(name => ({ name, amount: summary.cashEntries.filter(entry => entry.type === "EXPENSE" && (entry.category || "Other") === name).reduce((total, entry) => total + entry.amount, 0) })).filter(item => item.amount > 0);
+  const expenseTotal = expenseTotals.reduce((total, item) => total + item.amount, 0);
+  const chartColors = ["#c31332", "#e87528", "#d5a12b", "#318260", "#3986a6", "#7651a6", "#df5b80", "#52677d", "#9b6a45", "#5caa9b", "#ac8f3a", "#5963b2", "#8b596a", "#a4a09a"];
   const paymentTotals = payments.filter(payment => !payment.voidedAt).reduce((totals, payment) => { if (payment.method === "CASH" || payment.method === "UPI" || payment.method === "UNKNOWN") totals[payment.method] += payment.amount; return totals; }, { CASH: 0, UPI: 0, UNKNOWN: 0 });
   const matchesProductionDate = (date: string) => {
     const dateOnly = date.includes("T") ? new Date(date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : date.slice(0, 10);
@@ -107,7 +112,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     .filter(entry => selectedAmountCard === "Available amount"
       || selectedAmountCard === "Amount inward" && entry.type === "INWARD"
       || selectedAmountCard === "Other expenses" && entry.type === "EXPENSE")
-    .map(entry => ({ id: entry.id, date: entry.date, type: entry.type === "INWARD" ? "Amount inward" : "Other expense", source: entry.source === "ORDER" ? entry.orderNumber || "Group Shirt order" : "Manual entry", description: entry.description, amount: entry.amount, negative: entry.type === "EXPENSE", method: entry.method }));
+    .map(entry => ({ id: entry.id, date: entry.date, type: entry.type === "INWARD" ? "Amount inward" : "Other expense", source: entry.source === "ORDER" ? entry.orderNumber || "Group Shirt order" : "Manual entry", description: entry.description, amount: entry.amount, negative: entry.type === "EXPENSE", method: entry.method, category: entry.type === "EXPENSE" ? entry.category || "Other" : undefined }));
   const productionAmountRows: AmountLedgerRow[] = summary.transactions.flatMap(row => {
     const amount = selectedAmountCard === "Fabric purchase" ? row.fabricPurchase
       : selectedAmountCard === "Vesti purchase" ? row.vestiPurchase
@@ -147,6 +152,8 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     {message && <div className="gs-success" role="status">{message}</div>}
 
     {activeSection !== null && <button type="button" className="gs-dashboard-back gs-amount-section-back" onClick={() => onSectionChange(null)}><ArrowLeft size={16} /> Back to transaction types</button>}
+    {activeSection === "cash" && <div className="gs-account-chart-link"><h2>HB Account Balance</h2><button type="button" aria-expanded={showExpenseChart} onClick={() => setShowExpenseChart(value => !value)}><PieChart size={17} /> {showExpenseChart ? "Close chart" : "Chart"}</button></div>}
+    {activeSection === "cash" && showExpenseChart && <section className="gs-expense-chart" aria-label="Category-wise expense chart"><header><div><h2>Category-wise expenses</h2><p>Manual expenses grouped by category</p></div><button type="button" aria-label="Close chart" onClick={() => setShowExpenseChart(false)}><X size={18} /></button></header>{expenseTotal > 0 ? <div className="gs-chart-content"><div className="gs-pie-3d-wrap"><div className="gs-pie-3d" role="img" aria-label={`3D-style pie chart of expenses totaling ${money(expenseTotal)}`} style={{ background: `conic-gradient(${expenseTotals.map((item, index) => { const start = expenseTotals.slice(0, index).reduce((sum, previous) => sum + previous.amount, 0) / expenseTotal * 100; const end = start + item.amount / expenseTotal * 100; return `${chartColors[index % chartColors.length]} ${start}% ${end}%`; }).join(", ")})` }} /><strong>{money(expenseTotal)}</strong><span>Total expenses</span></div><div className="gs-chart-legend">{expenseTotals.map((item, index) => <div key={item.name}><span className="gs-chart-swatch" style={{ background: chartColors[index % chartColors.length] }} /><span>{item.name}</span><strong>{money(item.amount)}</strong><small>{(item.amount / expenseTotal * 100).toFixed(1)}%</small></div>)}</div></div> : <p className="gs-chart-empty">No expenses are recorded yet. Add a categorized expense to see the chart.</p>}</section>}
     {activeSection === "cash" && <>
     <section className="gs-opening-card" aria-label="Opening amount">
       <div><span>Opening amount</span><small>Add the cash available for Group Shirts before order expenses.</small></div>
@@ -176,9 +183,10 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
             <button type="button" aria-pressed={entryType === "INWARD"} onClick={() => setEntryType("INWARD")}>+ Amount inward</button>
             <button type="button" aria-pressed={entryType === "EXPENSE"} onClick={() => setEntryType("EXPENSE")}>− Other expense</button>
           </div>
-          <div className="gs-cash-fields">
+          <div className={`gs-cash-fields ${entryType === "EXPENSE" ? "gs-cash-expense-fields" : ""}`}>
             <label>Date<input type="date" required value={entryDate} onChange={event => setEntryDate(event.target.value)} /></label>
             <label>Amount (₹)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label>
+            {entryType === "EXPENSE" && <label>Expense category<select required value={category} onChange={event => setCategory(event.target.value as typeof category)}>{groupShirtExpenseCategories.map(option => <option key={option} value={option}>{option}</option>)}</select></label>}
             <label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Additional funds from owner" : "e.g. Packing, travel or other expenses"} value={description} onChange={event => setDescription(event.target.value)} /></label>
             <button className="primary" type="submit">{savingEntry ? "Saving…" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
           </div>
@@ -186,7 +194,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
         </fieldset>
       </form>
       <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Source / order</th><th>Description</th><th className="gs-number">Amount</th></tr></thead>
-        <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : selectedLedgerRows.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No {selectedAmountCard.toLowerCase()} transactions match this date range.</td></tr> : selectedLedgerRows.map(row => <tr key={row.id}><td>{row.date ? new Date(row.date.length === 10 ? `${row.date}T00:00:00` : row.date).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "—"}</td><td>{row.type}{row.method && <small>{row.method}</small>}</td><td>{row.source}</td><td>{row.description}</td><td className={`gs-number ${row.negative ? "gs-loss-text" : "gs-profit-text"}`}>{row.negative ? "−" : "+"}{money(row.amount)}</td></tr>)}</tbody>
+        <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : selectedLedgerRows.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No {selectedAmountCard.toLowerCase()} transactions match this date range.</td></tr> : selectedLedgerRows.map(row => <tr key={row.id}><td>{row.date ? new Date(row.date.length === 10 ? `${row.date}T00:00:00` : row.date).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "—"}</td><td>{row.type}{row.category && <small>{row.category}</small>}{row.method && <small>{row.method}</small>}</td><td>{row.source}</td><td>{row.description}</td><td className={`gs-number ${row.negative ? "gs-loss-text" : "gs-profit-text"}`}>{row.negative ? "−" : "+"}{money(row.amount)}</td></tr>)}</tbody>
       </table></div>
     </section>}
 
