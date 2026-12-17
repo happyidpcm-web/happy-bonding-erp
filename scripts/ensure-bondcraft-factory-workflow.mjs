@@ -19,7 +19,7 @@ try {
       const constraint = statement.match(/ALTER TABLE "([^"]+)" ADD CONSTRAINT "([^"]+)"/);
       if (constraint) {
         const [, tableName, constraintName] = constraint;
-        const existing = await tx.$queryRaw<Array<{ present: boolean }>>`
+        const existing = await tx.$queryRaw`
           SELECT EXISTS (
             SELECT 1 FROM pg_constraint c
             JOIN pg_class t ON t.oid = c.conrelid
