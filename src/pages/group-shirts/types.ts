@@ -8,7 +8,7 @@ export type GroupShirtInput = {
   fabric: string; colour: string; sleeve: string; printing: string; notes: string;
   shirtRate: number | null; discount: number; vestiQuantity: number; vestiRate: number;
   otherAccessoriesQuantity: number; otherAccessoriesRate: number;
-  photo: string; advance: number; advanceCash?: number; advanceUpi?: number; advancePaymentDate?: string; advancePaymentAt?: string; advanceReference?: string; lines: ShirtLine[];
+  photo: string; advance: number; advanceCash?: number; advanceUpi?: number; advancePaymentDate?: string; advancePaymentAt?: string; advanceReference?: string; additionalAdvanceAmount?: number; additionalAdvanceMethod?: "CASH" | "UPI"; additionalAdvanceDate?: string; additionalAdvanceAt?: string; additionalAdvanceReference?: string; lines: ShirtLine[];
   fabricPaymentStatus?: ProductionPaymentStatus; vestiPaymentStatus?: ProductionPaymentStatus; stitchingPaymentStatus?: StitchingPaymentStatus;
   productionCosts?: GroupShirtProductionCost[]; productionPayments?: GroupShirtProductionPayment[];
 };

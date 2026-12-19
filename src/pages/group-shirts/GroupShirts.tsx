@@ -261,10 +261,9 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
   const readonly = mode === "view";
   function openOrder(order: GroupShirtOrder, nextMode: "view" | "edit") {
     const advanceRows = order.payments?.filter(payment => payment.kind === "ADVANCE" && !payment.voidedAt) || [];
-    const unknownAdvance = advanceRows.some(payment => payment.method === "UNKNOWN");
     const advanceUpi = advanceRows.filter(payment => payment.method === "UPI").reduce((sum, payment) => sum + payment.amount, 0);
-    const advanceCash = unknownAdvance ? undefined : advanceRows.length ? advanceRows.filter(payment => payment.method === "CASH").reduce((sum, payment) => sum + payment.amount, 0) : order.advance;
-    setDraft({ ...order, orderDate: (order.orderDate || order.createdAt).slice(0, 10), advanceCash, advanceUpi: unknownAdvance ? undefined : advanceUpi, advancePaymentAt: localDateTime(new Date(advanceRows.at(-1)?.paymentAt || order.createdAt)), lines: shirtSizes.map(size => {
+    const advanceCash = advanceRows.length ? advanceRows.filter(payment => payment.method === "CASH" || payment.method === "UNKNOWN").reduce((sum, payment) => sum + payment.amount, 0) : order.advance;
+    setDraft({ ...order, orderDate: (order.orderDate || order.createdAt).slice(0, 10), advanceCash, advanceUpi, advancePaymentAt: localDateTime(new Date(advanceRows.at(-1)?.paymentAt || order.createdAt)), lines: shirtSizes.map(size => {
       const line = order.lines.find(item => item.size === size);
       if (!line) return { size, quantity: 0, halfSleeveQuantity: 0, fullSleeveQuantity: 0, rate: 0, photo: "" };
       return { ...line, halfSleeveQuantity: line.halfSleeveQuantity ?? (line.fullSleeveQuantity == null ? line.quantity : 0), fullSleeveQuantity: line.fullSleeveQuantity ?? 0 };
@@ -361,8 +360,20 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
       if (draft.advance > total) { setError("Advance cannot exceed order total."); return; }
       setSaving(true); setError("");
       const sleeve = sleeveTotals.half && sleeveTotals.full ? "Mixed sleeve" : sleeveTotals.full ? "Full sleeve" : "Half sleeve";
-      const payload = { ...draft, sleeve, advancePaymentAt: draft.advancePaymentAt ? new Date(draft.advancePaymentAt).toISOString() : undefined };
-      try { const order = mode === "edit" ? await api.updateGroupShirtOrder(editingId, payload) : await api.createGroupShirtOrder(payload); setOrders(rows => mode === "edit" ? rows.map(row => row.id === order.id ? order : row) : [order, ...rows]); setMode("list"); setMessage(mode === "edit" ? "Group shirt order updated successfully." : "Group shirt order created successfully."); } catch (err) { setError(err instanceof Error ? err.message : "Unable to save order"); } finally { setSaving(false); }
+      const payload: GroupShirtInput = { ...draft, sleeve, advancePaymentAt: draft.advancePaymentAt ? new Date(draft.advancePaymentAt).toISOString() : undefined };
+      try {
+        if (mode === "edit" && (draft.additionalAdvanceAmount || 0) > 0) {
+          const additionalAdvance = draft.additionalAdvanceAmount || 0;
+          if (draft.advance + additionalAdvance > total) { setError("Advance cannot exceed order total."); setSaving(false); return; }
+          const updated = await api.addGroupShirtAdvance(editingId, { amount: additionalAdvance, method: draft.additionalAdvanceMethod || "CASH", date: draft.additionalAdvanceDate || localDate(), paymentAt: draft.additionalAdvanceAt ? new Date(draft.additionalAdvanceAt).toISOString() : new Date().toISOString(), reference: draft.additionalAdvanceReference || "", idempotencyKey: crypto.randomUUID() });
+          setOrders(rows => rows.map(row => row.id === updated.id ? updated : row));
+          payload.advance += additionalAdvance;
+          if (draft.additionalAdvanceMethod === "UPI") payload.advanceUpi = (payload.advanceUpi || 0) + additionalAdvance;
+          else payload.advanceCash = (payload.advanceCash || 0) + additionalAdvance;
+        }
+        const order = mode === "edit" ? await api.updateGroupShirtOrder(editingId, payload) : await api.createGroupShirtOrder(payload);
+        setOrders(rows => mode === "edit" ? rows.map(row => row.id === order.id ? order : row) : [order, ...rows]); setMode("list"); setMessage(mode === "edit" ? "Group shirt order updated successfully." : "Group shirt order created successfully.");
+      } catch (err) { setError(err instanceof Error ? err.message : "Unable to save order"); } finally { setSaving(false); }
     }}>
       <fieldset disabled={readonly || saving} className="gs-card"><legend>{readonly ? "Order details" : mode === "edit" ? "Edit Group Shirt Order" : "Create Group Shirt Order"}</legend><div className="gs-fields">
         {([ ["groupName", "Group / event name"], ["customerName", "Customer / contact name"], ["phone", "Phone number"], ["orderDate", "Order date"], ["deliveryDate", "Delivery date"], ["fabric", "Fabric"], ["colour", "Shirt colour"] ] as const).map(([key, label]) => <label key={key}>{label}<input required={["groupName", "customerName", "phone", "deliveryDate", "orderDate"].includes(key)} maxLength={key === "phone" ? 20 : 150} type={key === "deliveryDate" || key === "orderDate" ? "date" : key === "phone" ? "tel" : "text"} value={draft[key] || ""} onChange={e => field(key, e.target.value)} /></label>)}
@@ -394,12 +405,16 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
         <label>Total shirt quantity<input readOnly value={quantity} /></label>
         {draft.shirtRate != null ? <label>Shirt rate (INR)<input type="number" min={0} max={100000} step="0.01" required value={draft.shirtRate} onChange={e => field("shirtRate", Number(e.target.value))} /></label> : <p>Previous order: original size-wise pricing retained.</p>}
         <label>Discount amount (INR)<input type="number" min={0} max={subtotal} step="0.01" required value={draft.discount || 0} onChange={e => field("discount", Number(e.target.value))} /></label>
-        <label>Cash advance (INR)<input type="number" min={0} max={Math.max(0, total)} step="0.01" required readOnly={mode === "edit"} value={draft.advanceCash ?? (mode === "create" ? draft.advance : 0)} onChange={e => setDraft(row => { const cash = Number(e.target.value); return { ...row, advanceCash: cash, advance: cash + (row.advanceUpi || 0) }; })} /></label>
-        <label>UPI advance (INR)<input type="number" min={0} max={Math.max(0, total)} step="0.01" required readOnly={mode === "edit"} value={draft.advanceUpi ?? 0} onChange={e => setDraft(row => { const upi = Number(e.target.value); return { ...row, advanceUpi: upi, advance: (row.advanceCash || 0) + upi }; })} /></label>
-        <label>Advance date<input type="date" readOnly={mode === "edit"} value={draft.advancePaymentDate || localDate()} onChange={e => field("advancePaymentDate", e.target.value)} /></label>
-        <label>Advance time<input type="datetime-local" readOnly={mode === "edit"} value={draft.advancePaymentAt?.slice(0,16) || localDateTime()} onChange={e => field("advancePaymentAt", e.target.value)} /></label>
-        <label>UPI reference<input maxLength={150} readOnly={mode === "edit"} value={draft.advanceReference || ""} onChange={e => field("advanceReference", e.target.value)} /></label>
-        {mode === "edit" && <small>Edit recorded advances from Customer Collections to preserve payment history.</small>}
+        {mode === "create" && <><label>Cash advance (INR)<input type="number" min={0} max={Math.max(0, total)} step="0.01" value={draft.advanceCash ?? draft.advance} onChange={e => setDraft(row => { const cash = Number(e.target.value); return { ...row, advanceCash: cash, advance: cash + (row.advanceUpi || 0) }; })} /></label>
+        <label>UPI advance (INR)<input type="number" min={0} max={Math.max(0, total)} step="0.01" value={draft.advanceUpi ?? 0} onChange={e => setDraft(row => { const upi = Number(e.target.value); return { ...row, advanceUpi: upi, advance: (row.advanceCash || 0) + upi }; })} /></label>
+        <label>Advance date<input type="date" value={draft.advancePaymentDate || localDate()} onChange={e => field("advancePaymentDate", e.target.value)} /></label>
+        <label>Advance time<input type="datetime-local" value={draft.advancePaymentAt?.slice(0,16) || localDateTime()} onChange={e => field("advancePaymentAt", e.target.value)} /></label>
+        <label>UPI reference<input maxLength={150} value={draft.advanceReference || ""} onChange={e => field("advanceReference", e.target.value)} /></label></>}
+        {mode === "edit" && <><label>Cash advance (INR)<input type="number" min={0} max={Math.max(0, total)} step="0.01" value={draft.advanceCash ?? 0} onChange={e => setDraft(row => { const cash = Number(e.target.value); const advance = cash + (row.advanceUpi || 0); return { ...row, advanceCash: cash, advance, advanceCashEdited: true } as GroupShirtInput; })} /></label>
+        <label>UPI advance (INR)<input type="number" min={0} max={Math.max(0, total)} step="0.01" value={draft.advanceUpi ?? 0} onChange={e => setDraft(row => { const upi = Number(e.target.value); const advance = (row.advanceCash || 0) + upi; return { ...row, advanceUpi: upi, advance, advanceCashEdited: true } as GroupShirtInput; })} /></label>
+        <p>Recorded advance: <strong>{money(draft.advance)}</strong></p>
+        <label>Additional advance amount (INR)<input type="number" min={0} max={Math.max(0, total - draft.advance)} step="0.01" value={draft.additionalAdvanceAmount || 0} onChange={e => field("additionalAdvanceAmount", Number(e.target.value))} /></label>
+        {(draft.additionalAdvanceAmount || 0) > 0 && <><label>Additional advance method<select value={draft.additionalAdvanceMethod || "CASH"} onChange={e => field("additionalAdvanceMethod", e.target.value)}><option value="CASH">Cash</option><option value="UPI">UPI</option></select></label><label>Additional advance date<input type="date" value={draft.additionalAdvanceDate || localDate()} onChange={e => field("additionalAdvanceDate", e.target.value)} /></label><label>Additional advance reference<input maxLength={150} value={draft.additionalAdvanceReference || ""} onChange={e => field("additionalAdvanceReference", e.target.value)} /></label></>}</>}
         <label>Special instructions<textarea maxLength={2000} value={draft.notes} onChange={e => field("notes", e.target.value)} /></label></div>
         <div className="gs-totals"><p>Shirts ({quantity}) <strong>{money(shirts)}</strong></p>{includeVesti && <p>Vesti ({draft.vestiQuantity}) <strong>{money(vesti)}</strong></p>}{(draft.otherAccessoriesQuantity || 0) > 0 && <p>Other Accessories ({draft.otherAccessoriesQuantity}) <strong>{money(otherAccessories)}</strong></p>}<p>Subtotal <strong>{money(subtotal)}</strong></p><p>Discount <strong>- {money(draft.discount || 0)}</strong></p><p>Total amount <strong>{money(total)}</strong></p><p>Advance <strong>{money(draft.advance)}</strong></p><p className="gs-balance">Remaining amount <strong>{money(balance)}</strong></p></div>
         <small>Order tracking only. Create a sales invoice / payment entry separately for billing and collections.</small>

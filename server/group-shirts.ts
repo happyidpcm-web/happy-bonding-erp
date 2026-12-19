@@ -50,6 +50,7 @@ export const groupShirtCostStatusInput = z.object({
 const groupShirtOpeningInput = z.object({ openingAmount: z.number().min(0).max(100000000) }).strict();
 const groupShirtPaymentItemInput = z.object({ amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001), method: z.enum(["CASH", "UPI"]), payerName: z.string().trim().min(1).max(150), date: z.iso.date(), paymentAt: z.iso.datetime().optional(), reference: z.string().trim().max(150).optional(), idempotencyKey: z.string().trim().min(8).max(120).optional() }).strict();
 const customerPaymentInput = groupShirtPaymentItemInput.extend({ paymentAt: z.iso.datetime().optional(), reference: z.string().trim().max(150).optional(), idempotencyKey: z.string().trim().min(8).max(120) });
+const additionalAdvanceInput = z.object({ amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001), method: z.enum(["CASH", "UPI"]), date: z.iso.date(), paymentAt: z.iso.datetime().optional(), reference: z.string().trim().max(150).optional(), idempotencyKey: z.string().trim().min(8).max(120) }).strict();
 const groupShirtDeliverInput = z.object({ payments: z.array(customerPaymentInput).max(2) }).strict().refine(value => new Set(value.payments.map(payment => payment.method)).size === value.payments.length, "Enter one Cash amount and one UPI amount.");
 const groupShirtAccountEntryInput = z.object({ type: z.enum(["PROFIT", "PURCHASED"]), amount: z.number().positive().max(100000000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 0.00001), recipient: z.string().trim().min(1).max(150), date: z.iso.date(), note: z.string().trim().max(500).default("") }).strict();
 const groupShirtCostInput = z.object({ type: z.enum(["FABRIC", "VESTI", "STITCHING", "OTHER"]), supplier: z.string().trim().max(150).default(""), description: z.string().trim().max(500).default(""), quantity: z.number().min(0).max(1000000).default(0), unit: z.string().trim().max(40).default(""), amount: z.number().positive().max(100000000), purchaseAt: z.iso.datetime(), invoiceReference: z.string().trim().max(150).default(""), notes: z.string().trim().max(1000).default("") }).strict();
@@ -199,6 +200,31 @@ groupShirtsRouter.patch("/payments/:paymentId", requirePermission("sales.write")
     return row;
   });
   res.json(updated);
+});
+
+groupShirtsRouter.post("/:id/advances", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const parsed = additionalAdvanceInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message || "Enter a valid additional advance." });
+  const where = { id: String(req.params.id), organizationId: req.session!.organizationId, branchId, archivedAt: null };
+  const order = await db.groupShirtOrder.findFirst({ where, include: { payments: true } });
+  if (!order) return res.status(404).json({ error: "Order not found" });
+  const duplicate = await db.groupShirtPayment.findFirst({ where: { organizationId: where.organizationId, branchId, idempotencyKey: parsed.data.idempotencyKey } });
+  if (duplicate) return res.json(await db.groupShirtOrder.findFirst({ where, include: orderInclude }));
+  const existingAdvances = order.payments.filter(payment => payment.kind === "ADVANCE" && !payment.voidedAt).reduce((sum, payment) => sum + payment.amount, 0);
+  const baseAdvance = order.payments.some(payment => payment.kind === "ADVANCE" && !payment.voidedAt) ? existingAdvances : order.advance;
+  if (baseAdvance + parsed.data.amount > orderAmounts(order as unknown as GroupShirtInput).total + 0.005) return res.status(400).json({ error: "Total advances cannot exceed the net order value." });
+  await db.$transaction(async tx => {
+    if (!order.payments.some(payment => payment.kind === "ADVANCE" && !payment.voidedAt) && order.advance > 0.005) {
+      const legacy = await tx.groupShirtPayment.create({ data: { organizationId: where.organizationId, branchId, orderId: order.id, amount: order.advance, method: "UNKNOWN", kind: "ADVANCE", payerName: order.customerName, date: istDate(), reference: "Existing advance before additional payment tracking", idempotencyKey: `legacy-advance:${order.id}` } });
+      await writeAudit(tx, req, { organizationId: where.organizationId, branchId, orderId: order.id, entityType: "CUSTOMER_PAYMENT", entityId: legacy.id, action: "LEGACY_ADVANCE_MIGRATED", after: legacy });
+    }
+    const payment = await tx.groupShirtPayment.create({ data: { organizationId: where.organizationId, branchId, orderId: order.id, amount: parsed.data.amount, method: parsed.data.method, kind: "ADVANCE", payerName: order.customerName, date: parsed.data.date, paymentAt: parsed.data.paymentAt ? new Date(parsed.data.paymentAt) : instantForDate(parsed.data.date), reference: parsed.data.reference, idempotencyKey: parsed.data.idempotencyKey } });
+    const updatedOrder = await tx.groupShirtOrder.update({ where: { id: order.id }, data: { advance: baseAdvance + parsed.data.amount } });
+    await writeAudit(tx, req, { organizationId: where.organizationId, branchId, orderId: order.id, entityType: "CUSTOMER_PAYMENT", entityId: payment.id, action: "ADDITIONAL_ADVANCE_RECORDED", after: payment });
+    await writeAudit(tx, req, { organizationId: where.organizationId, branchId, orderId: order.id, entityType: "ORDER", entityId: order.id, action: "ADVANCE_TOTAL_UPDATED", before: { advance: order.advance }, after: { advance: updatedOrder.advance } });
+  });
+  res.json(await db.groupShirtOrder.findFirst({ where, include: orderInclude }));
 });
 
 groupShirtsRouter.patch("/:id/collections", requirePermission("sales.write"), async (req, res) => {
@@ -454,7 +480,8 @@ groupShirtsRouter.put("/:id", requirePermission("sales.write"), async (req, res)
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const activeAdvances = await db.groupShirtPayment.findMany({ where: { organizationId: where.organizationId, branchId, orderId: existing.id, kind: "ADVANCE", voidedAt: null } });
   const recordedAdvance = activeAdvances.reduce((sum, payment) => sum + payment.amount, 0);
-  if (Math.abs(parsed.data.advance - recordedAdvance) > 0.005 && activeAdvances.length) return res.status(409).json({ error: "Edit the recorded advance from Customer Collections so its payment history and audit trail stay intact." });
+  if (activeAdvances.length && (parsed.data.advanceCash === undefined || parsed.data.advanceUpi === undefined)) return res.status(400).json({ error: "Enter the cash and UPI split to update recorded advances." });
+  if (activeAdvances.length && Math.abs((parsed.data.advanceCash || 0) + (parsed.data.advanceUpi || 0) - parsed.data.advance) > 0.005) return res.status(400).json({ error: "Cash and UPI advances must equal the advance amount." });
   const updated = await db.$transaction(async tx => {
     const { advanceCash: _advanceCash, advanceUpi: _advanceUpi, advancePaymentDate: _advancePaymentDate, advancePaymentAt: _advancePaymentAt, advanceReference: _advanceReference, orderDate: _orderDate, ...orderData } = parsed.data;
     const data = { ...orderData, orderDate: parsed.data.orderDate ? instantForDate(parsed.data.orderDate) : existing.orderDate, advance: parsed.data.advance };
@@ -463,6 +490,30 @@ groupShirtsRouter.put("/:id", requirePermission("sales.write"), async (req, res)
       const cash = parsed.data.advanceCash ?? parsed.data.advance;
       const upi = parsed.data.advanceUpi ?? 0;
       for (const [method, amount] of [["CASH", cash], ["UPI", upi]] as const) if (amount > 0.005) await tx.groupShirtPayment.create({ data: { organizationId: where.organizationId, branchId, orderId: row.id, amount, method, kind: "ADVANCE", payerName: row.customerName, date: parsed.data.advancePaymentDate ?? istDate(), paymentAt: parsed.data.advancePaymentAt ? new Date(parsed.data.advancePaymentAt) : new Date(), reference: parsed.data.advanceReference } });
+    } else if (activeAdvances.length && (Math.abs(parsed.data.advance - recordedAdvance) > 0.005
+      || Math.abs((parsed.data.advanceCash || 0) - activeAdvances.filter(payment => payment.method === "CASH" || payment.method === "UNKNOWN").reduce((sum, payment) => sum + payment.amount, 0)) > 0.005
+      || Math.abs((parsed.data.advanceUpi || 0) - activeAdvances.filter(payment => payment.method === "UPI").reduce((sum, payment) => sum + payment.amount, 0)) > 0.005)) {
+      const reason = "Advance amount updated from order editor";
+      for (const method of ["CASH", "UPI"] as const) {
+        const matching = activeAdvances.filter(payment => payment.method === method || (method === "CASH" && payment.method === "UNKNOWN"));
+        const targetAmount = method === "CASH" ? (parsed.data.advanceCash || 0) : (parsed.data.advanceUpi || 0);
+        const [first, ...rest] = matching;
+        if (first && targetAmount > 0.005) {
+          const revised = await tx.groupShirtPayment.update({ where: { id: first.id }, data: { amount: targetAmount, method, date: parsed.data.advancePaymentDate ?? first.date, paymentAt: parsed.data.advancePaymentAt ? new Date(parsed.data.advancePaymentAt) : first.paymentAt, reference: parsed.data.advanceReference ?? first.reference } });
+          await writeAudit(tx, req, { organizationId: where.organizationId, branchId, orderId: row.id, entityType: "CUSTOMER_PAYMENT", entityId: first.id, action: "EDITED", before: first, after: revised, reason });
+        } else if (!first && targetAmount > 0.005) {
+          const created = await tx.groupShirtPayment.create({ data: { organizationId: where.organizationId, branchId, orderId: row.id, amount: targetAmount, method, kind: "ADVANCE", payerName: row.customerName, date: parsed.data.advancePaymentDate ?? istDate(), paymentAt: parsed.data.advancePaymentAt ? new Date(parsed.data.advancePaymentAt) : new Date(), reference: parsed.data.advanceReference } });
+          await writeAudit(tx, req, { organizationId: where.organizationId, branchId, orderId: row.id, entityType: "CUSTOMER_PAYMENT", entityId: created.id, action: "CREATED_BY_ORDER_EDIT", after: created, reason });
+        } else if (first) {
+          const voided = await tx.groupShirtPayment.update({ where: { id: first.id }, data: { voidedAt: new Date(), voidReason: reason } });
+          await writeAudit(tx, req, { organizationId: where.organizationId, branchId, orderId: row.id, entityType: "CUSTOMER_PAYMENT", entityId: first.id, action: "VOIDED", before: first, after: voided, reason });
+        }
+        for (const payment of rest) {
+          const voided = await tx.groupShirtPayment.update({ where: { id: payment.id }, data: { voidedAt: new Date(), voidReason: reason } });
+          await writeAudit(tx, req, { organizationId: where.organizationId, branchId, orderId: row.id, entityType: "CUSTOMER_PAYMENT", entityId: payment.id, action: "VOIDED", before: payment, after: voided, reason });
+        }
+      }
+      await tx.groupShirtOrder.update({ where: { id: row.id }, data: { advance: parsed.data.advance } });
     }
     await writeAudit(tx, req, { organizationId: where.organizationId, branchId, orderId: row.id, entityType: "ORDER", entityId: row.id, action: "EDITED", before: existing, after: row });
     return row;

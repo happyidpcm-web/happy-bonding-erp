@@ -146,6 +146,7 @@ export const api = {
   editGroupShirtProductionPayment: (id: string, paymentId: string, input: Record<string, unknown>) => request<import("./pages/group-shirts/types").GroupShirtProductionPayment>(`/group-shirts/${encodeURIComponent(id)}/production-payments/${encodeURIComponent(paymentId)}`, { method: "PATCH", body: JSON.stringify(input) }),
   groupShirtPayments: () => request<import("./pages/group-shirts/types").GroupShirtPayment[]>('/group-shirts/payments'),
   editGroupShirtCustomerPayment: (paymentId: string, input: Record<string, unknown>) => request<import("./pages/group-shirts/types").GroupShirtPayment>(`/group-shirts/payments/${encodeURIComponent(paymentId)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  addGroupShirtAdvance: (id: string, input: Record<string, unknown>) => request<import("./pages/group-shirts/types").GroupShirtOrder>(`/group-shirts/${encodeURIComponent(id)}/advances`, { method: "POST", body: JSON.stringify(input) }),
   groupShirtAccountEntries: () => request<import("./pages/group-shirts/types").GroupShirtAccountEntry[]>('/group-shirts/account-entries'),
   addGroupShirtAccountEntry: (entry: import("./pages/group-shirts/types").GroupShirtAccountEntryInput) => request<import("./pages/group-shirts/types").GroupShirtAccountEntry>('/group-shirts/account-entries', { method: 'POST', body: JSON.stringify(entry) }),
   groupShirtOrders: () => request<import("./pages/group-shirts/types").GroupShirtOrder[]>("/group-shirts"),
