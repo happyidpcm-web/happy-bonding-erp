@@ -244,6 +244,8 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
   }
   useEffect(() => { void load(); }, []);
   const { total, quantity, subtotal, shirts, vesti, otherAccessories, balance } = orderAmounts(draft);
+  const displayedAdvance = draft.advance + (mode === "edit" ? draft.additionalAdvanceAmount || 0 : 0);
+  const displayedBalance = Math.max(0, total - displayedAdvance);
   const sleeveTotals = sleeveQuantities(draft.lines);
   const costs = productionAmounts(draft);
   const [includeVesti, setIncludeVesti] = useState(false);
@@ -416,7 +418,7 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
         <label>Additional advance amount (INR)<input type="number" min={0} max={Math.max(0, total - draft.advance)} step="0.01" value={draft.additionalAdvanceAmount || 0} onChange={e => field("additionalAdvanceAmount", Number(e.target.value))} /></label>
         {(draft.additionalAdvanceAmount || 0) > 0 && <><label>Additional advance method<select value={draft.additionalAdvanceMethod || "CASH"} onChange={e => field("additionalAdvanceMethod", e.target.value)}><option value="CASH">Cash</option><option value="UPI">UPI</option></select></label><label>Additional advance date<input type="date" value={draft.additionalAdvanceDate || localDate()} onChange={e => field("additionalAdvanceDate", e.target.value)} /></label><label>Additional advance reference<input maxLength={150} value={draft.additionalAdvanceReference || ""} onChange={e => field("additionalAdvanceReference", e.target.value)} /></label></>}</>}
         <label>Special instructions<textarea maxLength={2000} value={draft.notes} onChange={e => field("notes", e.target.value)} /></label></div>
-        <div className="gs-totals"><p>Shirts ({quantity}) <strong>{money(shirts)}</strong></p>{includeVesti && <p>Vesti ({draft.vestiQuantity}) <strong>{money(vesti)}</strong></p>}{(draft.otherAccessoriesQuantity || 0) > 0 && <p>Other Accessories ({draft.otherAccessoriesQuantity}) <strong>{money(otherAccessories)}</strong></p>}<p>Subtotal <strong>{money(subtotal)}</strong></p><p>Discount <strong>- {money(draft.discount || 0)}</strong></p><p>Total amount <strong>{money(total)}</strong></p><p>Advance <strong>{money(draft.advance)}</strong></p><p className="gs-balance">Remaining amount <strong>{money(balance)}</strong></p></div>
+        <div className="gs-totals"><p>Shirts ({quantity}) <strong>{money(shirts)}</strong></p>{includeVesti && <p>Vesti ({draft.vestiQuantity}) <strong>{money(vesti)}</strong></p>}{(draft.otherAccessoriesQuantity || 0) > 0 && <p>Other Accessories ({draft.otherAccessoriesQuantity}) <strong>{money(otherAccessories)}</strong></p>}<p>Subtotal <strong>{money(subtotal)}</strong></p><p>Discount <strong>- {money(draft.discount || 0)}</strong></p><p>Total amount <strong>{money(total)}</strong></p><p>Advance <strong>{money(displayedAdvance)}</strong></p><p className="gs-balance">Remaining amount <strong>{money(mode === "edit" ? displayedBalance : balance)}</strong></p></div>
         <small>Order tracking only. Create a sales invoice / payment entry separately for billing and collections.</small>
       </fieldset>
       {(mode === "create" || !activeOrder?.productionCosts?.length) && <>
