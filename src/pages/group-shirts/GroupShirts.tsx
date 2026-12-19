@@ -127,7 +127,8 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
   async function confirmDelivery() {
     if (!deliveryOrder || saving) return;
     const payments: GroupShirtPaymentInput[] = [ ...(deliveryAmounts.cash > 0 ? [{ amount: deliveryAmounts.cash, method: "CASH" as const, payerName: deliveryOrder.customerName, date: deliveryAmounts.date, idempotencyKey: `${deliveryRequestKey.current}:CASH` }] : []), ...(deliveryAmounts.upi > 0 ? [{ amount: deliveryAmounts.upi, method: "UPI" as const, payerName: deliveryOrder.customerName, date: deliveryAmounts.date, idempotencyKey: `${deliveryRequestKey.current}:UPI` }] : []) ];
-    if (deliveryAmounts.cash + deliveryAmounts.upi + deliveryOrder.advance > orderAmounts(deliveryOrder).total + 0.005) { setError("Advance + Cash + UPI cannot exceed the order total."); return; }
+    const recordedAdvance = deliveryOrder.payments?.filter(payment => payment.kind === "ADVANCE" && !payment.voidedAt).reduce((sum, payment) => sum + payment.amount, 0) ?? deliveryOrder.advance;
+    if (deliveryAmounts.cash + deliveryAmounts.upi + recordedAdvance > orderAmounts(deliveryOrder).total + 0.005) { setError("Advance + Cash + UPI cannot exceed the order total."); return; }
     if (deliveryOrder.status !== "DELIVERED" && orderAmounts(deliveryOrder).total - deliveryOrder.advance - deliveryAmounts.cash - deliveryAmounts.upi > 0.005 && !confirmPendingBalance) { setError("Confirm that you are delivering this order with a pending customer balance."); return; }
     setSaving(true); setError(""); setMessage("");
     try {
@@ -315,7 +316,8 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
     {message && <p role="status">{message}</p>}
     {deliveryOrder && (() => {
       const net = orderAmounts(deliveryOrder).total;
-      const activeAdvances = deliveryOrder.payments?.filter(payment => payment.kind === "ADVANCE" && !payment.voidedAt).reduce((sum, payment) => sum + payment.amount, 0) ?? deliveryOrder.advance;
+      const advanceRows = deliveryOrder.payments?.filter(payment => payment.kind === "ADVANCE" && !payment.voidedAt) ?? [];
+      const activeAdvances = advanceRows.length ? advanceRows.reduce((sum, payment) => sum + payment.amount, 0) : deliveryOrder.advance;
       const activeCollections = deliveryOrder.payments?.filter(payment => payment.kind === "COLLECTION" && !payment.voidedAt).reduce((sum, payment) => sum + payment.amount, 0) ?? 0;
       const pending = Math.max(0, net - activeAdvances - deliveryAmounts.cash - deliveryAmounts.upi);
       const productionCost = productionAmounts(deliveryOrder).production;
