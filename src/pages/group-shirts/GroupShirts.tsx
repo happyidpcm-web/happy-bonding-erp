@@ -129,7 +129,7 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
     const payments: GroupShirtPaymentInput[] = [ ...(deliveryAmounts.cash > 0 ? [{ amount: deliveryAmounts.cash, method: "CASH" as const, payerName: deliveryOrder.customerName, date: deliveryAmounts.date, idempotencyKey: `${deliveryRequestKey.current}:CASH` }] : []), ...(deliveryAmounts.upi > 0 ? [{ amount: deliveryAmounts.upi, method: "UPI" as const, payerName: deliveryOrder.customerName, date: deliveryAmounts.date, idempotencyKey: `${deliveryRequestKey.current}:UPI` }] : []) ];
     const recordedAdvance = deliveryOrder.payments?.filter(payment => payment.kind === "ADVANCE" && !payment.voidedAt).reduce((sum, payment) => sum + payment.amount, 0) ?? deliveryOrder.advance;
     if (deliveryAmounts.cash + deliveryAmounts.upi + recordedAdvance > orderAmounts(deliveryOrder).total + 0.005) { setError("Advance + Cash + UPI cannot exceed the order total."); return; }
-    if (deliveryOrder.status !== "DELIVERED" && orderAmounts(deliveryOrder).total - deliveryOrder.advance - deliveryAmounts.cash - deliveryAmounts.upi > 0.005 && !confirmPendingBalance) { setError("Confirm that you are delivering this order with a pending customer balance."); return; }
+    if (deliveryOrder.status !== "DELIVERED" && orderAmounts(deliveryOrder).total - recordedAdvance - deliveryAmounts.cash - deliveryAmounts.upi > 0.005 && !confirmPendingBalance) { setError("Confirm that you are delivering this order with a pending customer balance."); return; }
     setSaving(true); setError(""); setMessage("");
     try {
       const hasCurrentCollections = deliveryOrder.payments?.some(payment => payment.kind === "COLLECTION" && !payment.voidedAt) || false;
