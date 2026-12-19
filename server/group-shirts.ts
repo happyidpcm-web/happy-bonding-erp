@@ -28,6 +28,7 @@ export const groupShirtInput = z.object({
   sleeve: z.enum(["Half sleeve", "Full sleeve", "Mixed sleeve"]), printing: z.string().trim().max(1000), notes: z.string().trim().max(2000),
   shirtRate: z.number().min(0).max(100000), discount: z.number().min(0).max(100000000),
   vestiQuantity: z.number().int().min(0).max(10000), vestiRate: z.number().min(0).max(100000),
+  otherAccessoriesQuantity: z.number().int().min(0).max(10000).default(0), otherAccessoriesRate: z.number().min(0).max(100000).default(0),
   photo, advance: z.number().min(0).max(100000000),
   fabricPaymentStatus: z.enum(productionPaymentStatuses).default("PENDING"),
   vestiPaymentStatus: z.enum(productionPaymentStatuses).default("PENDING"),

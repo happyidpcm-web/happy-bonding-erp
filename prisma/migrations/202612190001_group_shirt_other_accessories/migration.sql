@@ -1,0 +1,3 @@
+ALTER TABLE "GroupShirtOrder"
+ADD COLUMN "otherAccessoriesQuantity" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "otherAccessoriesRate" DOUBLE PRECISION NOT NULL DEFAULT 0;

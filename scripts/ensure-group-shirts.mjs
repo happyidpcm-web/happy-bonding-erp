@@ -16,6 +16,7 @@ const migrations = [
   '202612050001_group_shirt_payments',
   '202612050002_group_shirt_payment_kind',
   '202612050003_group_shirt_account_entries',
+  '202612190001_group_shirt_other_accessories',
 ];
 const lifecycleMigration = '202612070001_group_shirt_lifecycle';
 function splitSqlStatements(sql) {

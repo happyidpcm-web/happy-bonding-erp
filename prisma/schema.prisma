@@ -638,6 +638,8 @@ model GroupShirtOrder {
   discount Float @default(0)
   vestiQuantity Int @default(0)
   vestiRate Float @default(0)
+  otherAccessoriesQuantity Int @default(0)
+  otherAccessoriesRate Float @default(0)
   id String @id @default(cuid())
   organizationId String
   branchId String

@@ -8,7 +8,7 @@ import "./group-shirts.css";
 
 const localDate = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const localDateTime = (date = new Date()) => `${date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}T${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date)}`;
-const emptyOrder = (): GroupShirtInput => ({ groupName: "", customerName: "", phone: "", orderDate: localDate(), deliveryDate: "", fabric: "", colour: "", sleeve: "Half sleeve", printing: "", notes: "", photo: "", shirtRate: 0, discount: 0, vestiQuantity: 0, vestiRate: 0, vestiPurchaseQuantity: 0, vestiPurchaseRate: 0, fabricPaymentStatus: "PENDING", vestiPaymentStatus: "PENDING", stitchingPaymentStatus: "PENDING", advance: 0, advanceCash: 0, advanceUpi: 0, advancePaymentDate: localDate(), advancePaymentAt: localDateTime(), advanceReference: "", lines: shirtSizes.map(size => ({ size, quantity: 0, halfSleeveQuantity: 0, fullSleeveQuantity: 0, rate: 0, photo: "" })) });
+const emptyOrder = (): GroupShirtInput => ({ groupName: "", customerName: "", phone: "", orderDate: localDate(), deliveryDate: "", fabric: "", colour: "", sleeve: "Half sleeve", printing: "", notes: "", photo: "", shirtRate: 0, discount: 0, vestiQuantity: 0, vestiRate: 0, otherAccessoriesQuantity: 0, otherAccessoriesRate: 0, vestiPurchaseQuantity: 0, vestiPurchaseRate: 0, fabricPaymentStatus: "PENDING", vestiPaymentStatus: "PENDING", stitchingPaymentStatus: "PENDING", advance: 0, advanceCash: 0, advanceUpi: 0, advancePaymentDate: localDate(), advancePaymentAt: localDateTime(), advanceReference: "", lines: shirtSizes.map(size => ({ size, quantity: 0, halfSleeveQuantity: 0, fullSleeveQuantity: 0, rate: 0, photo: "" })) });
 const emptyCost = () => ({ type: "FABRIC" as GroupShirtCostType, supplier: "", description: "", quantity: 0, unit: "metres", amount: 0, purchaseAt: localDateTime(), invoiceReference: "", notes: "", paidAmount: 0, method: "CASH" as "CASH" | "UPI", paidAt: localDateTime(), reference: "" });
 
 async function readPhoto(file: File): Promise<string> {
@@ -242,7 +242,7 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
     setSaving(true); setError(""); try { await api.editGroupShirtProductionPayment(editingId, paymentId, { void: true, reason: reason.trim() }); await refreshOrders(); setMessage("Production payment voided with history retained."); } catch (err) { setError(err instanceof Error ? err.message : "Unable to void production payment."); } finally { setSaving(false); }
   }
   useEffect(() => { void load(); }, []);
-  const { total, quantity, subtotal, shirts, vesti, balance } = orderAmounts(draft);
+  const { total, quantity, subtotal, shirts, vesti, otherAccessories, balance } = orderAmounts(draft);
   const sleeveTotals = sleeveQuantities(draft.lines);
   const costs = productionAmounts(draft);
   const [includeVesti, setIncludeVesti] = useState(false);
@@ -383,6 +383,9 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
         <label className="gs-checkbox"><input type="checkbox" checked={includeVesti} onChange={e => { setIncludeVesti(e.target.checked); if (!e.target.checked) setDraft(d => ({ ...d, vestiQuantity: 0, vestiRate: 0 })); }} /> Add vesti to this order</label>
         {includeVesti && <div className="gs-fields"><label>Vesti quantity<input type="number" min={1} max={10000} step={1} required value={draft.vestiQuantity} onChange={e => field("vestiQuantity", Number(e.target.value))} /></label><label>Selling price per vesti (INR)<input type="number" min={0} max={100000} step="0.01" required value={draft.vestiRate} onChange={e => field("vestiRate", Number(e.target.value))} /></label><p>Vesti sales total<strong>{money(vesti)}</strong></p></div>}
       </fieldset>
+      <fieldset disabled={readonly || saving} className="gs-card"><legend>Other Accessories (optional)</legend>
+        <div className="gs-fields"><label>Other accessories quantity<input type="number" min={0} max={10000} step={1} value={draft.otherAccessoriesQuantity || 0} onChange={e => field("otherAccessoriesQuantity", Number(e.target.value))} /></label><label>Amount per accessory (INR)<input type="number" min={0} max={100000} step="0.01" value={draft.otherAccessoriesRate || 0} onChange={e => field("otherAccessoriesRate", Number(e.target.value))} /></label><p>Other accessories total<strong>{money(otherAccessories)}</strong></p></div>
+      </fieldset>
       <fieldset disabled={readonly || saving} className="gs-card gs-payment-card"><legend>Amount & payment</legend><div className="gs-fields">
         <label>Half sleeve quantity<input readOnly value={sleeveTotals.half} /></label>
         <label>Full sleeve quantity<input readOnly value={sleeveTotals.full} /></label>
@@ -396,7 +399,7 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
         <label>UPI reference<input maxLength={150} readOnly={mode === "edit"} value={draft.advanceReference || ""} onChange={e => field("advanceReference", e.target.value)} /></label>
         {mode === "edit" && <small>Edit recorded advances from Customer Collections to preserve payment history.</small>}
         <label>Special instructions<textarea maxLength={2000} value={draft.notes} onChange={e => field("notes", e.target.value)} /></label></div>
-        <div className="gs-totals"><p>Shirts ({quantity}) <strong>{money(shirts)}</strong></p>{includeVesti && <p>Vesti ({draft.vestiQuantity}) <strong>{money(vesti)}</strong></p>}<p>Subtotal <strong>{money(subtotal)}</strong></p><p>Discount <strong>- {money(draft.discount || 0)}</strong></p><p>Total amount <strong>{money(total)}</strong></p><p>Advance <strong>{money(draft.advance)}</strong></p><p className="gs-balance">Remaining amount <strong>{money(balance)}</strong></p></div>
+        <div className="gs-totals"><p>Shirts ({quantity}) <strong>{money(shirts)}</strong></p>{includeVesti && <p>Vesti ({draft.vestiQuantity}) <strong>{money(vesti)}</strong></p>}{(draft.otherAccessoriesQuantity || 0) > 0 && <p>Other Accessories ({draft.otherAccessoriesQuantity}) <strong>{money(otherAccessories)}</strong></p>}<p>Subtotal <strong>{money(subtotal)}</strong></p><p>Discount <strong>- {money(draft.discount || 0)}</strong></p><p>Total amount <strong>{money(total)}</strong></p><p>Advance <strong>{money(draft.advance)}</strong></p><p className="gs-balance">Remaining amount <strong>{money(balance)}</strong></p></div>
         <small>Order tracking only. Create a sales invoice / payment entry separately for billing and collections.</small>
       </fieldset>
       {(mode === "create" || !activeOrder?.productionCosts?.length) && <>

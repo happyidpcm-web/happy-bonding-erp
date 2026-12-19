@@ -7,6 +7,7 @@ export type GroupShirtInput = {
   groupName: string; customerName: string; phone: string; orderDate?: string; deliveryDate: string;
   fabric: string; colour: string; sleeve: string; printing: string; notes: string;
   shirtRate: number | null; discount: number; vestiQuantity: number; vestiRate: number;
+  otherAccessoriesQuantity: number; otherAccessoriesRate: number;
   photo: string; advance: number; advanceCash?: number; advanceUpi?: number; advancePaymentDate?: string; advancePaymentAt?: string; advanceReference?: string; lines: ShirtLine[];
   fabricPaymentStatus?: ProductionPaymentStatus; vestiPaymentStatus?: ProductionPaymentStatus; stitchingPaymentStatus?: StitchingPaymentStatus;
   productionCosts?: GroupShirtProductionCost[]; productionPayments?: GroupShirtProductionPayment[];
@@ -61,9 +62,10 @@ export function orderAmounts(order: GroupShirtInput) {
   const quantity = order.lines.reduce((sum, line) => sum + line.quantity, 0);
   const shirts = round(order.shirtRate == null ? order.lines.reduce((sum, line) => sum + line.quantity * line.rate, 0) : quantity * order.shirtRate);
   const vesti = round((order.vestiQuantity || 0) * (order.vestiRate || 0));
-  const subtotal = round(shirts + vesti);
+  const otherAccessories = round((order.otherAccessoriesQuantity || 0) * (order.otherAccessoriesRate || 0));
+  const subtotal = round(shirts + vesti + otherAccessories);
   const total = round(subtotal - (order.discount || 0));
-  return { quantity, shirts, vesti, subtotal, total, balance: round(total - order.advance) };
+  return { quantity, shirts, vesti, otherAccessories, subtotal, total, balance: round(total - order.advance) };
 }
 export function productionAmounts(order: GroupShirtInput) {
   const round = (n: number) => Math.round((n + Number.EPSILON * Math.max(1, Math.abs(n))) * 100) / 100;
