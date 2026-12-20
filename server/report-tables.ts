@@ -110,8 +110,11 @@ reportTablesRouter.get('/:kind', async (req, res) => {
     if (kind === 'expense-category') { rows = group(rows, ['Category'], ['Amount']); columns = ['Category', 'Amount']; }
   } else if (kind === 'cash-bank') {
     const records = await db.payment.findMany({ where: { ...scope, paidAt: bounds.timestampWhere }, orderBy: { paidAt: 'desc' } });
+    const purchaseVoucherIds = records.map(record => record.reference?.startsWith('Voucher:') ? record.reference.slice('Voucher:'.length) : '').filter(Boolean);
+    const purchaseVouchers = purchaseVoucherIds.length ? await db.voucher.findMany({ where: { ...scope, id: { in: purchaseVoucherIds }, type: 'Purchase Invoice' }, select: { id: true } }) : [];
+    const purchasePaymentIds = new Set(purchaseVouchers.map(voucher => `Voucher:${voucher.id}`));
     columns = ['Date', 'Mode', 'Reference', 'Received', 'Paid']; moneyColumns = ['Received', 'Paid'];
-    rows = records.filter(r => matchesReportTime(storeCalendarDate(r.paidAt), r.paidAt, q)).map(r => ({ Date: date(storeCalendarDate(r.paidAt)), Mode: r.mode, Reference: r.reference?.startsWith('{') ? 'Payment receipt' : r.reference || '', Received: r.direction === 'IN' ? num(r.amount) : 0, Paid: r.direction === 'OUT' ? num(r.amount) : 0 }));
+    rows = records.filter(r => !purchasePaymentIds.has(r.reference || '') && matchesReportTime(storeCalendarDate(r.paidAt), r.paidAt, q)).map(r => ({ Date: date(storeCalendarDate(r.paidAt)), Mode: r.mode, Reference: r.reference?.startsWith('{') ? 'Payment receipt' : r.reference || '', Received: r.direction === 'IN' ? num(r.amount) : 0, Paid: r.direction === 'OUT' ? num(r.amount) : 0 }));
     note = 'Recorded payment transactions. Expenses are shown in the expense reports; this is not an account balance reconciliation.';
   } else if (kind === 'stock-detail') {
     const records = await db.stockMovement.findMany({ where: { branchId, branch: { organizationId: scope.organizationId }, occurredAt: bounds.timestampWhere }, include: { variant: { include: { product: true } } }, orderBy: { occurredAt: 'desc' } });

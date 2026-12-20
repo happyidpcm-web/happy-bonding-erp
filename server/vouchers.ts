@@ -86,7 +86,6 @@ voucherRouter.post('/', async (req, res, next) => {
         await tx.stockBalance.upsert({ where: { branchId_variantId: { branchId, variantId: variant.id } }, create: { branchId, variantId: variant.id, quantity: item.qty }, update: { quantity: { increment: item.qty } } });
         await tx.stockMovement.create({ data: { branchId, variantId: variant.id, type: 'PURCHASE', quantity: item.qty, unitCost: item.price, referenceType: 'PurchaseInvoice', referenceId: input.number, occurredAt: input.date } });
       }
-      if (input.details.paidAmount > 0) await tx.payment.create({ data: { organizationId, branchId, direction: 'OUT', mode: input.details.paymentMode, amount: input.details.paidAmount, reference: `Voucher:${row.id}`, paidAt: input.date } });
     }
     await tx.auditEvent.create({ data: { organizationId, actorId: req.session!.userId, action: 'voucher.created', entityType: 'Voucher', entityId: row.id, metadata: { type: input.type, number: input.number } } });
     if (input.type === 'Purchase Invoice') await syncLatestPurchasePrices(tx, organizationId, branchId, input.items.map(i => i.variantId!));
@@ -129,10 +128,6 @@ voucherRouter.put('/:id', requirePermission('products.write'), async (req, res) 
         } else await tx.stockBalance.upsert({ where: { branchId_variantId: { branchId, variantId: id } }, create: { branchId, variantId: id, quantity: delta }, update: { quantity: { increment: delta } } });
         await tx.stockMovement.create({ data: { branchId, variantId: id, type: delta > 0 ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT', quantity: delta, referenceType: 'PurchaseInvoiceEdit', referenceId: old.number } });
       }
-      const payments = await tx.payment.findMany({ where: { organizationId, branchId, reference: `Voucher:${old.id}` }, include: { allocations: true } });
-      if (payments.length > 1 || payments.some(p => p.allocations.length)) throw new Error('Linked payments require review before editing');
-      if (payments[0]) await tx.payment.update({ where: { id: payments[0].id }, data: { amount: input.details.paidAmount, mode: input.details.paymentMode, paidAt: input.date } });
-      else if (input.details.paidAmount > 0) await tx.payment.create({ data: { organizationId, branchId, direction: 'OUT', mode: input.details.paymentMode, amount: input.details.paidAmount, reference: `Voucher:${old.id}`, paidAt: input.date } });
       const updated = await tx.voucher.update({ where: { id: old.id }, data: { date: input.date, party: input.party, amount, status: input.details.paidAmount >= amount ? 'Paid' : 'Open', dueIn: input.dueIn, notes: input.notes, items: items as Prisma.InputJsonValue, details: input.details } });
       await tx.auditEvent.create({ data: { organizationId, actorId: req.session!.userId, action: 'purchase.edited', entityType: 'Voucher', entityId: old.id, metadata: { before: JSON.parse(JSON.stringify(old)), after: JSON.parse(JSON.stringify(updated)) } } });
       await syncLatestPurchasePrices(tx, organizationId, branchId, [...new Set([...oldQty.keys(), ...newQty.keys()])]);
