@@ -7,13 +7,13 @@ import { hbExpenseCategories, type HBAccountEntry, type HBAccountSummary } from 
 import "./hb-account.css";
 
 const emptySummary: HBAccountSummary = { openingAmount: 0, inwardAmount: 0, expenses: 0, availableAmount: 0, entries: [] };
-type DateFilter = "ALL" | "TODAY" | "YESTERDAY" | "THIS_WEEK" | "THIS_MONTH" | "CUSTOM";
+type DateFilter = "ALL" | "TODAY" | "YESTERDAY" | "THIS_WEEK" | "THIS_MONTH" | "LAST_MONTH" | "CUSTOM";
 type AccountSection = "account" | "sales";
 const indiaDateKey = (daysAgo = 0) => {
   const [year, month, day] = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day - daysAgo)).toISOString().slice(0, 10);
 };
-const dateFilterOptions: [DateFilter, string][] = [["ALL", "All"], ["TODAY", "Today"], ["YESTERDAY", "Yesterday"], ["THIS_WEEK", "This week"], ["THIS_MONTH", "This month"], ["CUSTOM", "Date range"]];
+const dateFilterOptions: [DateFilter, string][] = [["ALL", "All"], ["TODAY", "Today"], ["YESTERDAY", "Yesterday"], ["THIS_WEEK", "This week"], ["THIS_MONTH", "This month"], ["LAST_MONTH", "Last month"], ["CUSTOM", "Date range"]];
 
 function AccountDateFilters({ value, onChange, from, to, onFromChange, onToChange, label }: {
   value: DateFilter; onChange: (value: DateFilter) => void; from: string; to: string;
@@ -59,6 +59,7 @@ export function HBAccountTransactions() {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<(typeof hbExpenseCategories)[number]>("Other");
   const [showExpenseChart, setShowExpenseChart] = useState(false);
+  const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [activeCard, setActiveCard] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<AccountSection | null>(null);
@@ -82,7 +83,7 @@ export function HBAccountTransactions() {
   }
   useEffect(() => { void load(); }, []);
 
-  const reportFilter = ({ ALL: "All", TODAY: "Today", YESTERDAY: "Yesterday", THIS_WEEK: "This Week", THIS_MONTH: "This Month", CUSTOM: "Custom Range" } as const)[salesDateFilter];
+  const reportFilter = ({ ALL: "All", TODAY: "Today", YESTERDAY: "Yesterday", THIS_WEEK: "This Week", THIS_MONTH: "This Month", LAST_MONTH: "Previous Month", CUSTOM: "Custom Range" } as const)[salesDateFilter];
   useEffect(() => {
     let active = true;
     if (salesDateFilter === "CUSTOM" && (!salesFrom || !salesTo)) {
@@ -152,8 +153,6 @@ export function HBAccountTransactions() {
     ["Expenses", summary.expenses, ArrowUpRight, "expense"],
     ["Available amount", summary.availableAmount, WalletCards, summary.availableAmount < 0 ? "loss" : "available"],
   ] as const;
-  const expenseTotals = hbExpenseCategories.map(name => ({ name, amount: summary.entries.filter(entry => entry.type === "EXPENSE" && (entry.category || "Other") === name).reduce((total, entry) => total + entry.amount, 0) })).filter(item => item.amount > 0);
-  const expenseTotal = expenseTotals.reduce((total, item) => total + item.amount, 0);
   const chartColors = ["#c31332", "#e87528", "#d5a12b", "#318260", "#3986a6", "#7651a6", "#df5b80", "#52677d", "#9b6a45", "#5caa9b", "#ac8f3a", "#5963b2", "#8b596a", "#a4a09a"];
   const today = indiaDateKey();
   const yesterday = indiaDateKey(1);
@@ -163,13 +162,28 @@ export function HBAccountTransactions() {
   const monthStart = `${today.slice(0, 7)}-01`;
   const [, currentMonth] = today.split("-").map(Number);
   const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), currentMonth, 0)).toISOString().slice(0, 10);
+  const lastMonthStart = new Date(Date.UTC(Number(today.slice(0, 4)), currentMonth - 2, 1)).toISOString().slice(0, 10);
+  const lastMonthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), currentMonth - 1, 0)).toISOString().slice(0, 10);
   const matchesDateFilter = (date: string) => {
     if (historyDateFilter === "TODAY") return date === today;
     if (historyDateFilter === "YESTERDAY") return date === yesterday;
     if (historyDateFilter === "THIS_WEEK") return date >= weekStart && date <= weekEnd;
     if (historyDateFilter === "THIS_MONTH") return date >= monthStart && date <= monthEnd;
+    if (historyDateFilter === "LAST_MONTH") return date >= lastMonthStart && date <= lastMonthEnd;
     if (historyDateFilter === "CUSTOM") return (!historyFrom || date >= historyFrom) && (!historyTo || date <= historyTo);
     return true;
+  };
+  const expenseTotals = hbExpenseCategories.map(name => ({ name, amount: summary.entries.filter(entry => entry.type === "EXPENSE" && (entry.category || "Other") === name && matchesDateFilter(entry.date)).reduce((total, entry) => total + entry.amount, 0) })).filter(item => item.amount > 0);
+  const expenseTotal = expenseTotals.reduce((total, item) => total + item.amount, 0);
+  const selectExpenseSlice = (event: React.MouseEvent<HTMLDivElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+    const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+    const angle = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360;
+    const amountAtAngle = angle / 360 * expenseTotal;
+    let accumulated = 0;
+    const selected = expenseTotals.find(item => { accumulated += item.amount; return amountAtAngle < accumulated; });
+    if (selected) setSelectedExpenseCategory(current => current === selected.name ? null : selected.name);
   };
   const visibleEntries = summary.entries.filter(entry => (!activeCard || activeCard === "Available amount" || activeCard === (entry.type === "INWARD" ? "Amount inward" : "Expenses")) && matchesDateFilter(entry.date));
   const showOpening = historyDateFilter === "ALL" && summary.openingAmount > 0 && (!activeCard || activeCard === "Opening amount" || activeCard === "Available amount");
@@ -186,7 +200,7 @@ export function HBAccountTransactions() {
     {activeSection === "account" && <>
     <div className="hb-section-heading"><div><h2>HB account balance</h2><span>Overall branch balance</span></div></div>
     <div className="hb-account-chart-link"><h2>HB Account Balance</h2><button type="button" aria-expanded={showExpenseChart} onClick={() => setShowExpenseChart(value => !value)}><PieChart size={17} />{showExpenseChart ? "Close chart" : "Chart"}</button></div>
-    {showExpenseChart && <section className="hb-expense-chart" aria-label="Category-wise expense chart"><header><div><h2>Category-wise expenses</h2><p>Expenses recorded in the HB account</p></div></header>{expenseTotal > 0 ? <div className="hb-chart-content"><div className="hb-pie-3d-wrap"><div className="hb-pie-3d" role="img" aria-label={`3D-style expense chart totaling ${money(expenseTotal)}`} style={{ background: `conic-gradient(${expenseTotals.map((item, index) => { const start = expenseTotals.slice(0, index).reduce((sum, previous) => sum + previous.amount, 0) / expenseTotal * 100; const end = start + item.amount / expenseTotal * 100; return `${chartColors[index % chartColors.length]} ${start}% ${end}%`; }).join(", ")})` }} /><strong>{money(expenseTotal)}</strong><span>Total expenses</span></div><div className="hb-chart-legend">{expenseTotals.map((item, index) => <div key={item.name}><span className="hb-chart-swatch" style={{ background: chartColors[index % chartColors.length] }} /><span>{item.name}</span><strong>{money(item.amount)}</strong><small>{(item.amount / expenseTotal * 100).toFixed(1)}%</small></div>)}</div></div> : <p className="hb-chart-empty">No expenses recorded yet. Add an expense to see the chart.</p>}</section>}
+    {showExpenseChart && <section className="hb-expense-chart" aria-label="Category-wise expense chart"><header><div><h2>Category-wise expenses</h2><p>Expenses recorded in the HB account</p></div></header><AccountDateFilters value={historyDateFilter} onChange={filter => { setHistoryDateFilter(filter); setSelectedExpenseCategory(null); }} from={historyFrom} to={historyTo} onFromChange={setHistoryFrom} onToChange={setHistoryTo} label="Filter chart and transactions by date" />{expenseTotal > 0 ? <div className="hb-chart-content"><div className="hb-pie-3d-wrap"><div className="hb-pie-3d" role="button" tabIndex={0} aria-label="Select an expense category from the pie chart" onClick={selectExpenseSlice} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedExpenseCategory(current => { const index = expenseTotals.findIndex(item => item.name === current); return expenseTotals[(index + 1) % expenseTotals.length]?.name || null; }); } }} style={{ background: `conic-gradient(${expenseTotals.map((item, index) => { const start = expenseTotals.slice(0, index).reduce((sum, previous) => sum + previous.amount, 0) / expenseTotal * 100; const end = start + item.amount / expenseTotal * 100; return `${chartColors[index % chartColors.length]} ${start}% ${end}%`; }).join(", ")}` }} /><strong>{selectedExpenseCategory ? money(expenseTotals.find(item => item.name === selectedExpenseCategory)?.amount || 0) : money(expenseTotal)}</strong><span>{selectedExpenseCategory || "Total expenses"}</span></div><div className="hb-chart-legend">{expenseTotals.map((item, index) => <button type="button" key={item.name} aria-pressed={selectedExpenseCategory === item.name} onClick={() => setSelectedExpenseCategory(selectedExpenseCategory === item.name ? null : item.name)}><span className="hb-chart-swatch" style={{ background: chartColors[index % chartColors.length] }} /><span>{item.name}</span><strong>{money(item.amount)}</strong><small>{(item.amount / expenseTotal * 100).toFixed(1)}%</small></button>)}</div></div> : <p className="hb-chart-empty">No expenses recorded in this date range.</p>}</section>}
     <section className="gs-opening-card" aria-label="Opening amount"><div><span>Opening amount</span><small>Starting HB account balance for this branch.</small></div><label><span className="sr-only">Opening amount</span><input type="number" min="0" max="100000000" step="0.01" value={openingAmount} disabled={loading || saving || savingEntry} onChange={event => setOpeningAmount(event.target.value)} /></label><button type="button" className="primary" disabled={loading || saving || savingEntry} onClick={() => void saveOpening()}>{saving ? "Saving…" : "Save opening amount"}</button></section>
     <section className="gs-amount-summary" aria-label="HB account summary">{cards.map(([label, amount, Icon, tone]) => <button type="button" key={label} className={`gs-amount-card gs-amount-${tone}`} aria-pressed={activeCard === label} onClick={() => { setActiveCard(label); window.requestAnimationFrame(() => document.getElementById("hb-account-details")?.scrollIntoView({ behavior: "smooth", block: "start" })); }}><Icon size={19} /><span>{label}</span><strong>{money(amount)}</strong></button>)}</section>
     <p className="gs-amount-note">Available amount = opening amount + inward transactions − expenses. Each amount is counted once.</p>
