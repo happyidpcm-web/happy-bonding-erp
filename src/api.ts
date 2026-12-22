@@ -103,7 +103,7 @@ async function request<T>(path: string, options?: RequestInit, timeoutMs = 30000
       localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(BRANCH_KEY);
       window.dispatchEvent(new Event("hb-session-expired"));
     }
-    if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Backend unavailable. Please retry when the server is connected.");
+    if (!response.headers.get("content-type")?.includes("application/json")) throw new Error(`Backend unavailable: ${path} returned a non-JSON response (HTTP ${response.status}). Check the API reverse proxy and server connection.`);
     const body = await response.json();
     if (token !== localStorage.getItem(TOKEN_KEY) || branch !== localStorage.getItem(BRANCH_KEY)) throw new Error('Workspace changed. Please retry in the selected organisation.');
     if (!response.ok) throw new Error(formatApiError(body));

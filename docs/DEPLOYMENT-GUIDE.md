@@ -91,6 +91,18 @@ sudo systemctl reload nginx
 sudo certbot --nginx -d erp.happybonding.in
 ```
 
+For the admin hostname shown in the browser, point `admin.happybonding.co.in` to the same VPS, then install its proxy and issue its certificate:
+
+```bash
+sudo certbot certonly --webroot -w /var/www/certbot -d admin.happybonding.co.in
+sudo cp nginx/conf.d/admin.happybonding.co.in.conf /etc/nginx/sites-available/admin.happybonding.co.in
+sudo ln -s /etc/nginx/sites-available/admin.happybonding.co.in /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+curl -fsS https://admin.happybonding.co.in/api/health
+```
+
+The health check should return JSON with `"ok":true`. The proxy forwards the frontend and API requests to the same backend on port 4000.
+
 Certbot உங்களின் Email கேட்கும், அதை வழங்கி `https` redirects-க்கு ஒப்புக்கொள்ளவும். Certbot தானாகவே SSL Certificate-ஐ புதுப்பித்துக் கொள்ளும் (Auto-renew).
 
 ---
