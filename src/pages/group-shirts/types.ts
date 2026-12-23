@@ -37,7 +37,7 @@ export type GroupShirtAmountTransaction = {
   otherProduction: number; productionCost: number; orderSubtotal: number; discount: number; netSales: number; shirtProfit: number;
   profitStatus: "ESTIMATED" | "FINAL";
 };
-export const groupShirtExpenseCategories = ["Home", "Savings", "Shop expenses", "Food", "Petrol", "Borrow return", "Salary", "Ads", "Zendly", "Bonacraft", "EM", "Group shirt profit", "Group shirt advance", "Other"] as const;
+export const groupShirtExpenseCategories = ["Home", "Savings", "Shop expenses", "Food", "Petrol", "Borrow return", "Salary", "Ads", "Zendly", "Bondcraft", "EMI", "Group shirt profit", "Group shirt advance", "Other"] as const;
 export type GroupShirtExpenseCategory = typeof groupShirtExpenseCategories[number];
 export type GroupShirtCashInput = { type: "INWARD" | "EXPENSE"; category?: GroupShirtExpenseCategory; amount: number; date: string; description: string };
 export type GroupShirtCashEntry = GroupShirtCashInput & { id: string; createdAt: string; source?: "MANUAL" | "ORDER"; orderId?: string; orderNumber?: string; customerName?: string; method?: GroupShirtPaymentMethod; sourceReference?: string };

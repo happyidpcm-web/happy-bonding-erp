@@ -244,9 +244,11 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
             <label>Amount (₹)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label>
             {entryType === "EXPENSE" && <label>Expense category<select required value={category} onChange={event => setCategory(event.target.value as typeof category)}>{groupShirtExpenseCategories.map(option => <option key={option} value={option}>{option}</option>)}</select></label>}
             <label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Additional funds from owner" : "e.g. Packing, travel or other expenses"} value={description} onChange={event => setDescription(event.target.value)} /></label>
-            <button className="primary" type="submit">{savingEntry ? (editingEntryId ? "Updating…" : "Saving…") : editingEntryId ? `Update ${entryType === "INWARD" ? "inward" : "expense"}` : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
+            <div className="gs-cash-form-actions">
+              <button className="primary" type="submit">{savingEntry ? (editingEntryId ? "Updating…" : "Saving…") : editingEntryId ? `Update ${entryType === "INWARD" ? "inward" : "expense"}` : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
+              {editingEntryId && <button type="button" className="gs-cash-cancel" disabled={savingEntry} onClick={() => { setEditingEntryId(null); setEntryAmount(""); setDescription(""); setError(""); }}>Cancel edit</button>}
+            </div>
           </div>
-            {editingEntryId && <button type="button" disabled={savingEntry} onClick={() => { setEditingEntryId(null); setEntryAmount(""); setDescription(""); setError(""); }}>Cancel edit</button>}
           <p className="gs-cash-help">{entryType === "INWARD" ? "This amount will be added to the available amount." : "This amount will be deducted from the available amount. Enter only expenses not already included in production costs."}</p>
         </fieldset>
       </form>

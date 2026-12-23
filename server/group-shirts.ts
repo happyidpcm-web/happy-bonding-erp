@@ -105,7 +105,7 @@ async function amountSummary(organizationId: string, branchId: string): Promise<
     db.groupShirtPayment.findMany({ where: { organizationId, branchId, voidedAt: null }, include: { order: { select: { id: true, orderNumber: true, groupName: true, customerName: true, status: true } } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }] }),
     db.groupShirtProductionPayment.findMany({ where: { organizationId, branchId, voidedAt: null }, include: { order: { select: { id: true, orderNumber: true, customerName: true, status: true } }, cost: { select: { type: true, description: true, supplier: true } } }, orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }] }),
   ]);
-  const manualEntries = entries.map(entry => ({ ...entry, type: entry.type as "INWARD" | "EXPENSE", createdAt: entry.createdAt.toISOString(), source: "MANUAL" as const }));
+  const manualEntries = entries.map(entry => ({ ...entry, category: (entry.category === "Bonacraft" ? "Bondcraft" : entry.category === "EM" ? "EMI" : entry.category) as (typeof groupShirtExpenseCategories)[number], type: entry.type as "INWARD" | "EXPENSE", createdAt: entry.createdAt.toISOString(), source: "MANUAL" as const }));
   const cashEntries = manualEntries.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const totals = groupShirtAmountTotals(orders as unknown as GroupShirtInput[], opening?.openingAmount ?? 0, manualEntries, customerPayments as unknown as GroupShirtPayment[], productionPayments as unknown as GroupShirtProductionPayment[]);
   return {
