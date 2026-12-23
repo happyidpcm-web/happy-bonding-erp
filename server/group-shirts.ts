@@ -162,6 +162,15 @@ groupShirtsRouter.put("/amount-transactions/entries/:id", requirePermission("sal
   res.json(await amountSummary(req.session!.organizationId, branchId));
 });
 
+groupShirtsRouter.delete("/amount-transactions/entries/:id", requirePermission("sales.write"), async (req, res) => {
+  const branchId = requireBranch(req, res); if (!branchId) return;
+  const result = await db.groupShirtCashEntry.deleteMany({
+    where: { id: String(req.params.id), organizationId: req.session!.organizationId, branchId },
+  });
+  if (!result.count) return res.status(404).json({ error: "Transaction not found" });
+  res.json(await amountSummary(req.session!.organizationId, branchId));
+});
+
 groupShirtsRouter.get("/payments", async (req, res) => {
   const branchId = requireBranch(req, res); if (!branchId) return;
   const orgId = req.session!.organizationId;

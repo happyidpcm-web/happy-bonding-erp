@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, IndianRupee, Landmark, Pencil, PieChart, ReceiptText, Scissors, Shirt, WalletCards, X } from "lucide-react";
+import { ArrowLeft, IndianRupee, Landmark, MoreVertical, Pencil, PieChart, ReceiptText, Scissors, Shirt, Trash2, WalletCards, X } from "lucide-react";
+import { useDismissibleDropdown } from "../../hooks/useDismissibleDropdown";
 import { DateRangeFilter } from "../../components/DateRangeFilter";
 import { api } from "../../api";
 import { money } from "../../data";
 import { isInvoiceInDateRange, type CustomDateRange } from "../../utils/invoiceDateRange";
-import { groupShirtExpenseCategories, normalizedStatus, orderAmounts, statusLabel, type GroupShirtOrder, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtAccountEntry } from "./types";
+import { groupShirtExpenseCategories, normalizedStatus, orderAmounts, statusLabel, type GroupShirtOrder, type GroupShirtAmountSummary, type GroupShirtPayment, type GroupShirtAccountEntry, type GroupShirtCashEntry } from "./types";
 import "./group-shirts.css";
 
 const emptySummary: GroupShirtAmountSummary = {
@@ -15,6 +16,27 @@ const emptySummary: GroupShirtAmountSummary = {
 };
 
 type AmountLedgerRow = { id: string; date: string; type: string; source: string; description: string; amount: number; negative?: boolean; method?: string; category?: string };
+
+function CashEntryActions({ entry, busy, onEdit, onDelete }: { entry: GroupShirtCashEntry; busy: boolean; onEdit: (entry: GroupShirtCashEntry) => void; onDelete: (entry: GroupShirtCashEntry) => void }) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+  const ref = useDismissibleDropdown(open, () => setOpen(false));
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [open]);
+  return <div className="gs-actions" ref={ref}>
+    <button type="button" disabled={busy} aria-label={`Actions for ${entry.description}`} aria-expanded={open} onClick={event => {
+      const rect = event.currentTarget.getBoundingClientRect(); const height = 104;
+      const top = rect.bottom + height + 8 <= window.innerHeight ? rect.bottom + 4 : rect.top - height - 4;
+      setPosition({ top: Math.max(8, top), left: Math.max(8, Math.min(rect.right - 160, window.innerWidth - 168)) });
+      setOpen(current => !current);
+    }}><MoreVertical size={20} /></button>
+    {open && <div className="gs-action-menu" role="menu" style={{ position: "fixed", top: position.top, left: position.left, right: "auto", width: 160, boxSizing: "border-box", zIndex: 1000 }}><button type="button" role="menuitem" onClick={() => { setOpen(false); onEdit(entry); }}><Pencil size={16} /> Edit</button><button type="button" role="menuitem" style={{ color: "#c31332" }} onClick={() => { setOpen(false); onDelete(entry); }}><Trash2 size={16} /> Delete</button></div>}
+  </div>;
+}
 
 export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPayment, activeSection, onSectionChange }: { onBack: () => void; onViewOrder: (id: string) => void; onEditPayment: (id: string) => void; activeSection: "cash" | "production" | "delivered" | null; onSectionChange: (section: "cash" | "production" | "delivered" | null) => void }) {
   const [orders, setOrders] = useState<GroupShirtOrder[]>([]);
@@ -31,6 +53,7 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
   const [category, setCategory] = useState<(typeof groupShirtExpenseCategories)[number]>("Other");
   const [showExpenseChart, setShowExpenseChart] = useState(false);
   const [savingEntry, setSavingEntry] = useState(false);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [cashDateFilter, setCashDateFilter] = useState("All");
   const [cashDateRange, setCashDateRange] = useState<CustomDateRange>({ from: "", to: "" });
   const [selectedAmountCard, setSelectedAmountCard] = useState("Available amount");
@@ -55,10 +78,29 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     }
     setSavingEntry(true); setError(""); setMessage("");
     try {
-      setSummary(await api.addGroupShirtCashEntry({ type: entryType, category: entryType === "EXPENSE" ? category : undefined, amount, date: entryDate, description: description.trim() }));
+      const input = { type: entryType, category: entryType === "EXPENSE" ? category : undefined, amount, date: entryDate, description: description.trim() };
+      setSummary(editingEntryId ? await api.updateGroupShirtCashEntry(editingEntryId, input) : await api.addGroupShirtCashEntry(input));
+      const wasEditing = editingEntryId !== null;
+      setEditingEntryId(null);
       setEntryAmount(""); setDescription("");
-      setMessage(entryType === "INWARD" ? "Amount inward saved and added to available amount." : "Other expense saved and deducted from available amount.");
+      setMessage(wasEditing ? "Transaction updated and totals recalculated." : entryType === "INWARD" ? "Amount inward saved and added to available amount." : "Other expense saved and deducted from available amount.");
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to save entry."); }
+    finally { setSavingEntry(false); }
+  }
+
+  function editCashEntry(entry: GroupShirtCashEntry) {
+    setEditingEntryId(entry.id); setEntryType(entry.type); setCategory(entry.category || "Other"); setEntryAmount(String(entry.amount)); setEntryDate(entry.date.slice(0, 10)); setDescription(entry.description); setError(""); setMessage("");
+    document.querySelector(".gs-cash-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  async function deleteCashEntry(entry: GroupShirtCashEntry) {
+    if (!window.confirm(`Delete this ${entry.type === "INWARD" ? "inward" : "expense"} transaction (${money(entry.amount)} — ${entry.description}) permanently? Available amount will be recalculated.`)) return;
+    setSavingEntry(true); setError(""); setMessage("");
+    try {
+      setSummary(await api.deleteGroupShirtCashEntry(entry.id));
+      if (editingEntryId === entry.id) { setEditingEntryId(null); setEntryAmount(""); setDescription(""); }
+      setMessage("Transaction deleted and totals recalculated.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to delete transaction."); }
     finally { setSavingEntry(false); }
   }
 
@@ -202,13 +244,14 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
             <label>Amount (₹)<input type="number" required min="0.01" max="100000000" step="0.01" placeholder="0.00" value={entryAmount} onChange={event => setEntryAmount(event.target.value)} /></label>
             {entryType === "EXPENSE" && <label>Expense category<select required value={category} onChange={event => setCategory(event.target.value as typeof category)}>{groupShirtExpenseCategories.map(option => <option key={option} value={option}>{option}</option>)}</select></label>}
             <label>Description<input required maxLength={500} placeholder={entryType === "INWARD" ? "e.g. Additional funds from owner" : "e.g. Packing, travel or other expenses"} value={description} onChange={event => setDescription(event.target.value)} /></label>
-            <button className="primary" type="submit">{savingEntry ? "Saving…" : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
+            <button className="primary" type="submit">{savingEntry ? (editingEntryId ? "Updating…" : "Saving…") : editingEntryId ? `Update ${entryType === "INWARD" ? "inward" : "expense"}` : entryType === "INWARD" ? "Save inward" : "Save expense"}</button>
           </div>
+            {editingEntryId && <button type="button" disabled={savingEntry} onClick={() => { setEditingEntryId(null); setEntryAmount(""); setDescription(""); setError(""); }}>Cancel edit</button>}
           <p className="gs-cash-help">{entryType === "INWARD" ? "This amount will be added to the available amount." : "This amount will be deducted from the available amount. Enter only expenses not already included in production costs."}</p>
         </fieldset>
       </form>
-      <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Source / order</th><th>Description</th><th className="gs-number">Amount</th></tr></thead>
-        <tbody>{loading ? <tr><td colSpan={5} className="gs-empty-row">Loading entries…</td></tr> : selectedLedgerRows.length === 0 ? <tr><td colSpan={5} className="gs-empty-row">No {selectedAmountCard.toLowerCase()} transactions match this date range.</td></tr> : selectedLedgerRows.map(row => <tr key={row.id}><td>{row.date ? new Date(row.date.length === 10 ? `${row.date}T00:00:00` : row.date).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "—"}</td><td>{row.type}{row.category && <small>{row.category}</small>}{row.method && <small>{row.method}</small>}</td><td>{row.source}</td><td>{row.description}</td><td className={`gs-number ${row.negative ? "gs-loss-text" : "gs-profit-text"}`}>{row.negative ? "−" : "+"}{money(row.amount)}</td></tr>)}</tbody>
+      <div className="gs-table-wrap"><table className="gs-table gs-cash-table"><thead><tr><th>Date</th><th>Type</th><th>Source / order</th><th>Description</th><th className="gs-number">Amount</th><th aria-label="Actions"></th></tr></thead>
+        <tbody>{loading ? <tr><td colSpan={6} className="gs-empty-row">Loading entries…</td></tr> : selectedLedgerRows.length === 0 ? <tr><td colSpan={6} className="gs-empty-row">No {selectedAmountCard.toLowerCase()} transactions match this date range.</td></tr> : selectedLedgerRows.map(row => { const entry = summary.cashEntries.find(item => item.id === row.id && item.source !== "ORDER"); return <tr key={row.id}><td>{row.date ? new Date(row.date.length === 10 ? `${row.date}T00:00:00` : row.date).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "—"}</td><td>{row.type}{row.category && <small>{row.category}</small>}{row.method && <small>{row.method}</small>}</td><td>{row.source}</td><td>{row.description}</td><td className={`gs-number ${row.negative ? "gs-loss-text" : "gs-profit-text"}`}>{row.negative ? "−" : "+"}{money(row.amount)}</td><td>{entry && <CashEntryActions entry={entry} busy={savingEntry} onEdit={editCashEntry} onDelete={item => void deleteCashEntry(item)} />}</td></tr>; })}</tbody>
       </table></div>
     </section>}
 
