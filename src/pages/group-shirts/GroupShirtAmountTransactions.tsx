@@ -163,8 +163,10 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
     const dateOnly = date.includes("T") ? new Date(date).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : date.slice(0, 10);
     return isInvoiceInDateRange({ date: dateOnly }, productionDateFilter, productionDateRange);
   };
-  const filteredCashRows: AmountLedgerRow[] = summary.cashEntries
-    .filter(entry => matchesCashDate(entry.date))
+  const periodCashEntries = summary.cashEntries.filter(entry => matchesCashDate(entry.date));
+  const periodInwardTotal = periodCashEntries.filter(entry => entry.type === "INWARD").reduce((total, entry) => total + entry.amount, 0);
+  const periodExpenseTotal = periodCashEntries.filter(entry => entry.type === "EXPENSE").reduce((total, entry) => total + entry.amount, 0);
+  const filteredCashRows: AmountLedgerRow[] = periodCashEntries
     .filter(entry => selectedAmountCard === "Available amount"
       || selectedAmountCard === "Amount inward" && entry.type === "INWARD"
       || selectedAmountCard === "Other expenses" && entry.type === "EXPENSE")
@@ -233,6 +235,10 @@ export function GroupShirtAmountTransactions({ onBack, onViewOrder, onEditPaymen
 
     {activeSection === "cash" && <section className="gs-cash-section" aria-label="Amount inward and other expenses">
       <div className="gs-list-toolbar"><div><h2>{selectedAmountCard} transactions</h2><span>{selectedLedgerRows.length} entries</span></div><DateRangeFilter value={cashDateFilter} range={cashDateRange} onChange={setCashDateFilter} onRangeChange={setCashDateRange} showTime={false} /></div>
+      <div className="gs-period-totals" aria-label={`${cashDateFilter} inward and expense totals`}>
+        <article><span>Amount inward · {cashDateFilter}</span><strong className="gs-profit-text">+{money(periodInwardTotal)}</strong></article>
+        <article><span>Expenses · {cashDateFilter}</span><strong className="gs-loss-text">−{money(periodExpenseTotal)}</strong></article>
+      </div>
       <form className="gs-cash-form" onSubmit={event => void saveEntry(event)}>
         <fieldset disabled={loading || saving || savingEntry}>
           <div className="gs-cash-kind" role="group" aria-label="Entry type">
