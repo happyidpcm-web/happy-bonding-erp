@@ -160,31 +160,38 @@ export function outstandingProductionAmounts(orders: GroupShirtInput[]) {
   const totals = { fabricPurchased: 0, fabricPaid: 0, vestiPurchased: 0, vestiPaid: 0, stitchingPaid: 0, fabricToPurchase: 0, fabricToPay: 0, vestiToPurchase: 0, vestiToPay: 0, stitchingToPay: 0 };
   for (const order of orders) {
     const cost = productionAmounts(order);
-    if (order.productionCosts?.length) {
-      const costs = order.productionCosts.filter(row => !row.voidedAt);
-      const amounts = Object.fromEntries(["FABRIC", "VESTI", "STITCHING"].map(type => {
-        const total = costs.filter(row => row.type === type).reduce((sum, row) => sum + row.amount, 0);
-        const paidAmount = costs.filter(row => row.type === type).reduce((sum, row) => sum + (row.payments || []).filter(payment => !payment.voidedAt).reduce((n, payment) => n + payment.amount, 0), 0);
-        return [type, { total, paidAmount }];
-      })) as Record<string, { total: number; paidAmount: number }>;
-      totals.fabricPurchased += amounts.FABRIC.total; totals.fabricPaid += amounts.FABRIC.paidAmount;
-      totals.vestiPurchased += amounts.VESTI.total; totals.vestiPaid += amounts.VESTI.paidAmount;
-      totals.stitchingPaid += amounts.STITCHING.paidAmount;
-      totals.fabricToPay += Math.max(0, amounts.FABRIC.total - amounts.FABRIC.paidAmount);
-      totals.vestiToPay += Math.max(0, amounts.VESTI.total - amounts.VESTI.paidAmount);
-      totals.stitchingToPay += Math.max(0, amounts.STITCHING.total - amounts.STITCHING.paidAmount);
-      continue;
-    }
-    if (order.fabricPaymentStatus === 'PURCHASED' || order.fabricPaymentStatus === 'PAID') totals.fabricPurchased += cost.fabricPurchase;
-    if (order.fabricPaymentStatus === 'PAID') totals.fabricPaid += cost.fabricPurchase;
-    if (order.vestiPaymentStatus === 'PURCHASED' || order.vestiPaymentStatus === 'PAID') totals.vestiPurchased += cost.vestiPurchase;
-    if (order.vestiPaymentStatus === 'PAID') totals.vestiPaid += cost.vestiPurchase;
-    if (order.stitchingPaymentStatus === 'PAID') totals.stitchingPaid += cost.stitching;
-    if (!order.fabricPaymentStatus || order.fabricPaymentStatus === 'PENDING') totals.fabricToPurchase += cost.fabricPurchase;
-    if (order.fabricPaymentStatus === 'PURCHASED') totals.fabricToPay += cost.fabricPurchase;
-    if (!order.vestiPaymentStatus || order.vestiPaymentStatus === 'PENDING') totals.vestiToPurchase += cost.vestiPurchase;
-    if (order.vestiPaymentStatus === 'PURCHASED') totals.vestiToPay += cost.vestiPurchase;
-    if (order.stitchingPaymentStatus !== 'PAID') totals.stitchingToPay += cost.stitching;
+    const legacyCost = order.productionCosts?.length ? productionAmounts({ ...order, productionCosts: undefined }) : cost;
+    const purchaseRows = (order.productionCosts || []).filter(row => !row.voidedAt);
+    const amounts = Object.fromEntries(["FABRIC", "VESTI", "STITCHING"].map(type => {
+      const rows = purchaseRows.filter(row => row.type === type);
+      const paidAmount = rows.reduce((sum, row) => sum + (row.payments || []).filter(payment => !payment.voidedAt).reduce((n, payment) => n + payment.amount, 0), 0);
+      return [type, { hasRows: rows.length > 0, total: rows.reduce((sum, row) => sum + row.amount, 0), paidAmount }];
+    })) as Record<string, { hasRows: boolean; total: number; paidAmount: number }>;
+    const addLegacy = (type: "FABRIC" | "VESTI" | "STITCHING", amount: number, status?: string) => {
+      if (amount <= 0) return;
+      const entry = amounts[type];
+      if (entry.hasRows) {
+        if (type === "FABRIC") { totals.fabricPurchased += entry.total; totals.fabricPaid += entry.paidAmount; totals.fabricToPay += Math.max(0, entry.total - entry.paidAmount); }
+        if (type === "VESTI") { totals.vestiPurchased += entry.total; totals.vestiPaid += entry.paidAmount; totals.vestiToPay += Math.max(0, entry.total - entry.paidAmount); }
+        if (type === "STITCHING") { totals.stitchingPaid += entry.paidAmount; totals.stitchingToPay += Math.max(0, entry.total - entry.paidAmount); }
+      } else if (type === "FABRIC") {
+        if (status === "PURCHASED" || status === "PAID") totals.fabricPurchased += amount;
+        if (status === "PAID") totals.fabricPaid += amount;
+        if (!status || status === "PENDING") totals.fabricToPurchase += amount;
+        if (status === "PURCHASED") totals.fabricToPay += amount;
+      } else if (type === "VESTI") {
+        if (status === "PURCHASED" || status === "PAID") totals.vestiPurchased += amount;
+        if (status === "PAID") totals.vestiPaid += amount;
+        if (!status || status === "PENDING") totals.vestiToPurchase += amount;
+        if (status === "PURCHASED") totals.vestiToPay += amount;
+      } else {
+        if (status === "PAID") totals.stitchingPaid += amount;
+        if (status !== "PAID") totals.stitchingToPay += amount;
+      }
+    };
+    addLegacy("FABRIC", legacyCost.fabricPurchase, order.fabricPaymentStatus);
+    addLegacy("VESTI", legacyCost.vestiPurchase, order.vestiPaymentStatus);
+    addLegacy("STITCHING", legacyCost.stitching, order.stitchingPaymentStatus);
   }
   return Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, Math.round((value + Number.EPSILON) * 100) / 100])) as typeof totals;
 }
