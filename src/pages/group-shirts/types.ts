@@ -162,19 +162,14 @@ export function outstandingProductionAmounts(orders: GroupShirtInput[]) {
     const cost = productionAmounts(order);
     const legacyCost = order.productionCosts?.length ? productionAmounts({ ...order, productionCosts: undefined }) : cost;
     const purchaseRows = (order.productionCosts || []).filter(row => !row.voidedAt);
-    const amounts = Object.fromEntries(["FABRIC", "VESTI", "STITCHING"].map(type => {
-      const rows = purchaseRows.filter(row => row.type === type);
-      const paidAmount = rows.reduce((sum, row) => sum + (row.payments || []).filter(payment => !payment.voidedAt).reduce((n, payment) => n + payment.amount, 0), 0);
-      return [type, { hasRows: rows.length > 0, total: rows.reduce((sum, row) => sum + row.amount, 0), paidAmount }];
-    })) as Record<string, { hasRows: boolean; total: number; paidAmount: number }>;
+    const addPurchased = (type: "FABRIC" | "VESTI" | "STITCHING", amount: number, paid: number) => {
+      if (type === "FABRIC") { totals.fabricPurchased += amount; totals.fabricPaid += paid; totals.fabricToPay += Math.max(0, amount - paid); }
+      if (type === "VESTI") { totals.vestiPurchased += amount; totals.vestiPaid += paid; totals.vestiToPay += Math.max(0, amount - paid); }
+      if (type === "STITCHING") { totals.stitchingPaid += paid; totals.stitchingToPay += Math.max(0, amount - paid); }
+    };
     const addLegacy = (type: "FABRIC" | "VESTI" | "STITCHING", amount: number, status?: string) => {
       if (amount <= 0) return;
-      const entry = amounts[type];
-      if (entry.hasRows) {
-        if (type === "FABRIC") { totals.fabricPurchased += entry.total; totals.fabricPaid += entry.paidAmount; totals.fabricToPay += Math.max(0, entry.total - entry.paidAmount); }
-        if (type === "VESTI") { totals.vestiPurchased += entry.total; totals.vestiPaid += entry.paidAmount; totals.vestiToPay += Math.max(0, entry.total - entry.paidAmount); }
-        if (type === "STITCHING") { totals.stitchingPaid += entry.paidAmount; totals.stitchingToPay += Math.max(0, entry.total - entry.paidAmount); }
-      } else if (type === "FABRIC") {
+      if (type === "FABRIC") {
         if (status === "PURCHASED" || status === "PAID") totals.fabricPurchased += amount;
         if (status === "PAID") totals.fabricPaid += amount;
         if (!status || status === "PENDING") totals.fabricToPurchase += amount;
@@ -184,14 +179,20 @@ export function outstandingProductionAmounts(orders: GroupShirtInput[]) {
         if (status === "PAID") totals.vestiPaid += amount;
         if (!status || status === "PENDING") totals.vestiToPurchase += amount;
         if (status === "PURCHASED") totals.vestiToPay += amount;
-      } else {
-        if (status === "PAID") totals.stitchingPaid += amount;
-        if (status !== "PAID") totals.stitchingToPay += amount;
-      }
+      } else if (status === "PAID") totals.stitchingPaid += amount;
+      else totals.stitchingToPay += amount;
     };
-    addLegacy("FABRIC", legacyCost.fabricPurchase, order.fabricPaymentStatus);
-    addLegacy("VESTI", legacyCost.vestiPurchase, order.vestiPaymentStatus);
-    addLegacy("STITCHING", legacyCost.stitching, order.stitchingPaymentStatus);
+    for (const type of ["FABRIC", "VESTI", "STITCHING"] as const) {
+      const rows = purchaseRows.filter(row => row.type === type);
+      const legacyRows = rows.filter(row => row.legacyKey);
+      const actualRows = rows.filter(row => !row.legacyKey);
+      const actualTotal = actualRows.reduce((sum, row) => sum + row.amount, 0);
+      const actualPaid = actualRows.reduce((sum, row) => sum + (row.payments || []).filter(payment => !payment.voidedAt).reduce((n, payment) => n + payment.amount, 0), 0);
+      addPurchased(type, actualTotal, actualPaid);
+      const status = type === "FABRIC" ? order.fabricPaymentStatus : type === "VESTI" ? order.vestiPaymentStatus : order.stitchingPaymentStatus;
+      const legacyAmount = legacyRows.length ? legacyRows.reduce((sum, row) => sum + row.amount, 0) : actualRows.length ? 0 : type === "FABRIC" ? legacyCost.fabricPurchase : type === "VESTI" ? legacyCost.vestiPurchase : legacyCost.stitching;
+      addLegacy(type, legacyAmount, status);
+    }
   }
   return Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, Math.round((value + Number.EPSILON) * 100) / 100])) as typeof totals;
 }
