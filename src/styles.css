@@ -5614,7 +5614,8 @@ input:checked + .slider:before {
 /* Finished Goods dashboard */
 .factory-finished-page{--finished-ink:#20242e;--finished-muted:#667085;--finished-line:#e9edf2;--finished-gold:#b17800;--finished-burgundy:#b5162b}
 .factory-finished-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:2px 0 18px}
-.factory-finished-kpi{display:flex;align-items:flex-start;gap:12px;min-width:0;padding:17px 18px;border:1px solid var(--finished-line);border-radius:13px;background:#fff;box-shadow:0 2px 8px #17203308}
+.factory-finished-kpi{display:flex;align-items:flex-start;gap:12px;min-width:0;padding:17px 18px;border:1px solid var(--finished-line);border-radius:13px;background:#fff;box-shadow:0 2px 8px #17203308;color:inherit;text-align:left;font:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.factory-finished-kpi:hover,.factory-finished-kpi.selected{border-color:#d4a72c;box-shadow:0 0 0 2px #f5e6b6,0 2px 8px #17203308}.factory-finished-kpi:focus-visible{outline:3px solid #d4a72c;outline-offset:2px}
 .factory-finished-kpi.ready{border-color:#edcf8b;background:linear-gradient(135deg,#fffdf7,#fff9e8)}
 .factory-finished-kpi-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:11px;background:#fff2c5;color:#9c6700}
 .factory-finished-kpi-icon.accepted{background:#e9f8ef;color:#16834b}.factory-finished-kpi-icon.rejected{background:#fff0f0;color:#c33434}
