@@ -94,7 +94,8 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
   const [paymentCostId, setPaymentCostId] = useState("");
   const [productionPayment, setProductionPayment] = useState({ amount: "", method: "CASH" as "CASH" | "UPI", paidAt: localDateTime(), reference: "" });
   const [returnToPaymentHistory, setReturnToPaymentHistory] = useState(false);
-  const outstanding = outstandingProductionAmounts(orders);
+  const summaryOrders = statusFilter === "ALL" ? orders : orders.filter(order => normalizedStatus(order.status) === statusFilter);
+  const outstanding = outstandingProductionAmounts(summaryOrders);
   const activeOrder = orders.find(order => order.id === editingId);
   const costStatusSource = activeOrder ?? draft;
   const currentStatus = normalizedStatus(activeOrder?.status || "PROCESSING");
@@ -334,7 +335,7 @@ export function GroupShirts({ onBack, onExitOrder, openOrderId, onInitialOrderOp
         {([{ value: "ALL", label: "Total orders" }, { value: "PROCESSING", label: "Pending" }, { value: "COMPLETED", label: "Ready for Delivery" }, { value: "DELIVERED", label: "Delivered" }] as const).map(item => <button type="button" key={item.value} aria-pressed={statusFilter === item.value} className={statusFilter === item.value ? "gs-summary-active" : ""} onClick={() => { setStatusFilter(item.value); setSearch(""); }}><span>{item.label}</span><strong>{loading ? "..." : orders.filter(order => item.value === "ALL" || normalizedStatus(order.status) === item.value).length}</strong></button>)}
       </div>
       <section className="gs-outstanding" aria-label="Outstanding production amounts">
-        <header><strong>Purchase & payment summary</strong><small>Across all orders</small></header>
+        <header><strong>Purchase & payment summary</strong><small>{statusFilter === "ALL" ? "Across all orders" : `For ${statusFilter === "PROCESSING" ? "pending" : statusFilter === "COMPLETED" ? "ready for delivery" : "delivered"} orders`}</small></header>
         <div className="gs-outstanding-grid">
           <article><h3>Fabric</h3><span>To purchase<strong>{loading ? '...' : money(outstanding.fabricToPurchase)}</strong></span><span>Purchased<strong>{loading ? '...' : money(outstanding.fabricPurchased)}</strong></span></article>
           <article><h3>Vesti</h3><span>To purchase<strong>{loading ? '...' : money(outstanding.vestiToPurchase)}</strong></span><span>Purchased<strong>{loading ? '...' : money(outstanding.vestiPurchased)}</strong></span></article>
