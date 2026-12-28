@@ -2,7 +2,7 @@ name: Deploy Bondcraft code only
 
 on:
   push:
-    branches: [codex/bondcraft-live-release]
+    branches: [codex/bondcraft-organization]
 
 permissions:
   contents: read
