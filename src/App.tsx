@@ -2371,6 +2371,9 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
   const couponBase=Math.max(0,roundInvoiceAmount(calculatedInvoiceLines.reduce((sum,line)=>sum+line.total,0)+additionalCharges));
   useEffect(() => { setCouponDiscount(current => Math.min(current, couponBase)); }, [couponBase]);
   const total=Math.max(0,roundInvoiceAmount(calculatedInvoiceLines.reduce((sum,line)=>sum+line.total,0)+additionalCharges-couponDiscount));
+  const invoiceCost=roundInvoiceAmount(lines.reduce((sum,line)=>sum+Math.max(0,line.product.purchasePrice||0)*line.qty,0));
+  const missingCostItems=lines.filter(line=>!(line.product.purchasePrice>0)).length;
+  const estimatedGrossProfit=roundInvoiceAmount(taxable-invoiceCost);
   const dueDate=new Date(invoiceDate); dueDate.setDate(dueDate.getDate()+Number(paymentTerms||0));
 
   useEffect(()=>{setPaymentTerms(setting.paymentTermsDays);},[setting.paymentTermsDays]);
@@ -3091,6 +3094,11 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
               <strong className="ref-green-lbl">Balance Amount</strong>
               <strong className="ref-green-val">{money(Math.max(0, total - (markPaid ? total : paid)))}</strong>
             </div>
+            {bondcraftMode && lines.length > 0 && <div className="ref-calc-row ref-balance-row bondcraft-profit-preview" aria-live="polite">
+              <strong>Estimated Gross Profit</strong>
+              {missingCostItems > 0 ? <strong className="negative">Set cost for {missingCostItems} item{missingCostItems === 1 ? "" : "s"}</strong> : <strong className={estimatedGrossProfit >= 0 ? "positive" : "negative"}>{money(estimatedGrossProfit)}</strong>}
+              {missingCostItems > 0 && <small>Enter Purchase Price in Items &amp; Inventory to calculate profit.</small>}
+            </div>}
 
             <div className="ref-signature-area">
               <span className="ref-sig-title">{setting.signatureText || `Authorized signatory for ${businessName()}`}</span>
