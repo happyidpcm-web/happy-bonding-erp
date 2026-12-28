@@ -78,16 +78,18 @@ factoryTrackingRouter.post('/sync-finished-stock', requirePermission('products.w
       let variant = product.variants.find(item => item.size === row.size && item.color?.trim().toLocaleLowerCase() === row.colour.toLocaleLowerCase());
       if (!variant) {
         const sku = `FG-${row.colour}-${row.size}`.toLocaleUpperCase().replace(/[^A-Z0-9-]+/g, '-').replace(/-+/g, '-').slice(0, 80);
-        const sharedPrice = shareStylePrice ? product.variants.find(item => Number(item.sellingPrice) > 0 || Number(item.purchasePrice) > 0) : undefined;
-        variant = await tx.productVariant.create({ data: { productId: product.id, sku, size: row.size, color: row.colour, purchasePrice: Number(sharedPrice?.purchasePrice || 0), sellingPrice: Number(sharedPrice?.sellingPrice || 0), mrp: Number(sharedPrice?.mrp || 0) } });
+        const sharedPrice = shareStylePrice ? product.variants.find(item => Number(item.sellingPrice) > 0) : undefined;
+        const sharedCost = shareStylePrice ? product.variants.find(item => Number(item.purchasePrice) > 0) : undefined;
+        variant = await tx.productVariant.create({ data: { productId: product.id, sku, size: row.size, color: row.colour, purchasePrice: Number(sharedCost?.purchasePrice || 0), sellingPrice: Number(sharedPrice?.sellingPrice || 0), mrp: Number(sharedPrice?.mrp || 0) } });
         product.variants.push(variant);
       } else if (shareStylePrice) {
-        const sharedPrice = product.variants.find(item => item.id !== variant!.id && (Number(item.sellingPrice) > 0 || Number(item.purchasePrice) > 0));
+        const sharedPrice = product.variants.find(item => item.id !== variant!.id && Number(item.sellingPrice) > 0);
+        const sharedCost = product.variants.find(item => item.id !== variant!.id && Number(item.purchasePrice) > 0);
         const priceUpdate = {
           ...(Number(variant.sellingPrice) > 0 || !(Number(sharedPrice?.sellingPrice) > 0) ? {} : { sellingPrice: sharedPrice!.sellingPrice, mrp: sharedPrice!.mrp }),
-          ...(Number(variant.purchasePrice) > 0 || !(Number(sharedPrice?.purchasePrice) > 0) ? {} : { purchasePrice: sharedPrice!.purchasePrice }),
+          ...(Number(variant.purchasePrice) > 0 || !(Number(sharedCost?.purchasePrice) > 0) ? {} : { purchasePrice: sharedCost!.purchasePrice }),
         };
-        if (sharedPrice && Object.keys(priceUpdate).length) {
+        if (Object.keys(priceUpdate).length) {
           variant = await tx.productVariant.update({ where: { id: variant.id }, data: priceUpdate });
           product.variants = product.variants.map(item => item.id === variant!.id ? variant! : item);
         }
