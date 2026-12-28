@@ -865,7 +865,7 @@ app.put("/api/products/:id", requirePermission("products.write"), async (req, re
     if (organization?.name.toLocaleLowerCase().includes("bondcraft")) {
       await tx.productVariant.updateMany({
         where: { productId: variant.productId, id: { not: variant.id } },
-        data: { sellingPrice: input.sellingPrice, mrp: input.mrp },
+        data: { purchasePrice: input.purchasePrice, sellingPrice: input.sellingPrice, mrp: input.mrp },
       });
     }
 
