@@ -859,6 +859,16 @@ app.put("/api/products/:id", requirePermission("products.write"), async (req, re
       },
     });
 
+    // Bondcraft garment styles use one selling rate across every colour and size.
+    // Keep the product's variants aligned when its shared rate is edited.
+    const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { name: true } });
+    if (organization?.name.toLocaleLowerCase().includes("bondcraft")) {
+      await tx.productVariant.updateMany({
+        where: { productId: variant.productId, id: { not: variant.id } },
+        data: { sellingPrice: input.sellingPrice, mrp: input.mrp },
+      });
+    }
+
     if (input.openingStock >= 0) {
       await tx.stockBalance.upsert({
         where: { branchId_variantId: { branchId, variantId: variant.id } },

@@ -76,8 +76,15 @@ factoryTrackingRouter.post('/sync-finished-stock', requirePermission('products.w
       let variant = product.variants.find(item => item.size === row.size && item.color?.trim().toLocaleLowerCase() === row.colour.toLocaleLowerCase());
       if (!variant) {
         const sku = `FG-${row.colour}-${row.size}`.toLocaleUpperCase().replace(/[^A-Z0-9-]+/g, '-').replace(/-+/g, '-').slice(0, 80);
-        variant = await tx.productVariant.create({ data: { productId: product.id, sku, size: row.size, color: row.colour, purchasePrice: 0, sellingPrice: 0, mrp: 0 } });
+        const sharedPrice = product.variants.find(item => Number(item.sellingPrice) > 0);
+        variant = await tx.productVariant.create({ data: { productId: product.id, sku, size: row.size, color: row.colour, purchasePrice: 0, sellingPrice: Number(sharedPrice?.sellingPrice || 0), mrp: Number(sharedPrice?.mrp || 0) } });
         product.variants.push(variant);
+      } else if (!(Number(variant.sellingPrice) > 0)) {
+        const sharedPrice = product.variants.find(item => item.id !== variant!.id && Number(item.sellingPrice) > 0);
+        if (sharedPrice) {
+          variant = await tx.productVariant.update({ where: { id: variant.id }, data: { sellingPrice: sharedPrice.sellingPrice, mrp: sharedPrice.mrp } });
+          product.variants = product.variants.map(item => item.id === variant!.id ? variant! : item);
+        }
       }
       const desired = row.quantity;
       const previouslySynced = syncedByVariant.get(variant.id) || 0;
