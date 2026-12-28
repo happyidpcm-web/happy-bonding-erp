@@ -182,16 +182,20 @@ export function HBAccountTransactions() {
   const chartEntries = summary.entries.filter(entry => entry.type === "EXPENSE" && matchesDateFilter(entry.date) && (!selectedExpenseCategory || (entry.category || "Other") === selectedExpenseCategory));
   const chartPeriodLabel = historyDateFilter === "CUSTOM" ? `${historyFrom || "Start"} to ${historyTo || "Today"}` : ({ ALL: "All dates", TODAY: "Today", YESTERDAY: "Yesterday", THIS_WEEK: "This week", THIS_MONTH: "This month", LAST_MONTH: "Last month", CUSTOM: "Date range" } as const)[historyDateFilter];
   async function downloadExpenseReport() {
-    if (!expenseReportRef.current || chartEntries.length === 0 || downloadingExpenseReport) return;
+    const report = expenseReportRef.current;
+    if (!report || chartEntries.length === 0 || downloadingExpenseReport) return;
     setDownloadingExpenseReport(true);
+    report.classList.add("is-generating");
     try {
       const categoryName = selectedExpenseCategory || "All categories";
       const safeCategory = categoryName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       const safePeriod = chartPeriodLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      await downloadInvoicePdf(expenseReportRef.current, `hb-expenses-${safeCategory}-${safePeriod}.pdf`);
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await downloadInvoicePdf(report, `hb-expenses-${safeCategory}-${safePeriod}.pdf`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to download the expense report.");
     } finally {
+      report.classList.remove("is-generating");
       setDownloadingExpenseReport(false);
     }
   }
