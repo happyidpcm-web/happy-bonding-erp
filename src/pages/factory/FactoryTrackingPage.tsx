@@ -54,7 +54,7 @@ const parseQcBreakdown = (notes?: string | null): SavedQcBreakdown | null => {
   try { return JSON.parse(serialized) as SavedQcBreakdown; } catch { return null; }
 };
 
-export function FactoryTrackingPage({ page, notify, onNavigate }: { page: Page; notify: (message: string) => void; onNavigate: (page: Page) => void }) {
+export function FactoryTrackingPage({ page, notify, onNavigate, bondcraftMode = false, onCreateInvoice }: { page: Page; notify: (message: string) => void; onNavigate: (page: Page) => void; bondcraftMode?: boolean; onCreateInvoice?: () => void }) {
   const step = steps.find(item => item.page === page) || steps[0];
   const [rows, setRows] = useState<FactoryTrackingRecord[]>([]);
   const [fabricStock, setFabricStock] = useState<FabricStockRoll[]>([]);
@@ -266,7 +266,7 @@ export function FactoryTrackingPage({ page, notify, onNavigate }: { page: Page; 
     const viewingComplete = viewingRecord?.status === 'COMPLETED' && viewingPending === 0;
     const viewingProductParts = viewingRecord?.itemName.split('/').map(value => value.trim()) || [];
     return <div className="page-content factory-finished-page">
-      <div className="page-heading"><div><h1>Finished Goods</h1><p>Quality-checked garments approved for finished stock.</p></div><button className="secondary" onClick={() => setRefreshKey(key => key + 1)}><RefreshCw size={16}/> Refresh</button></div>
+      <div className="page-heading"><div><h1>Finished Goods</h1><p>Quality-checked garments approved for finished stock.</p></div>{bondcraftMode ? <div className="factory-finished-heading-actions"><button className="secondary" onClick={() => setRefreshKey(key => key + 1)}><RefreshCw size={16}/> Refresh</button><button className="primary" onClick={onCreateInvoice}><ClipboardCheck size={16}/> Create Sales Invoice</button></div> : <button className="secondary" onClick={() => setRefreshKey(key => key + 1)}><RefreshCw size={16}/> Refresh</button>}</div>
       <div className="factory-step-track">{steps.map((item, index) => <button key={item.page} className={`factory-step ${item.page === step.page ? 'active' : ''}`} onClick={() => onNavigate(item.page)}><span>{index + 1}</span><strong>{item.title}</strong>{index < steps.length - 1 && <ArrowRight size={15}/>}</button>)}</div>
       <section className="factory-finished-kpis" aria-label="Finished goods summary">
         <button type="button" aria-pressed={finishedMetricFilter === 'READY'} onClick={() => setFinishedMetricFilter(value => value === 'READY' ? 'ALL' : 'READY')} className={`factory-finished-kpi ready ${finishedMetricFilter === 'READY' ? 'selected' : ''}`}><span className="factory-finished-kpi-icon"><PackageCheck size={19}/></span><div><span>Total Finished Goods Ready</span><strong>{totalFinishedGoodsPieces.toLocaleString('en-IN')} <small>pcs</small></strong><p>QC accepted stock</p></div>{finishedMetricFilter === 'READY' && <span className="factory-finished-selected-tag">Selected</span>}</button>

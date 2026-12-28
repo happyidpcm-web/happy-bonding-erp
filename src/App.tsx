@@ -229,6 +229,15 @@ export default function App() {
     setSidebar(false);
     setCreateDropdownOpen(false);
   };
+  const openFinishedGoodsInvoice = async () => {
+    try {
+      await api.syncFinishedGoodsStock();
+      setProductRows(await api.products());
+      openSalesInvoice();
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Finished stock could not be prepared for invoicing.");
+    }
+  };
   const [pendingSwitchBranch, setPendingSwitchBranch] = useState<{ id: string; name: string } | null>(null);
   const currentBranch = branchRows.find(branch => branch.id === currentBranchId) || branchRows[0];
   const handleBranchChange = (branchId: string) => {
@@ -526,7 +535,7 @@ export default function App() {
       <section className={page === "pos" ? "page pos-page" : "page"}>
         {page === "dashboard" && <DashboardLive onOpenGroupShirts={() => go("group_shirts")} products={productRows} parties={partyRows} invoices={invoiceRows} ownerSummary={ownerSummary} onNewSale={openSalesInvoice} onSelectInvoice={openInvoiceDetail} onSeeAllTransactions={() => go("sales")}/>}
         {page === "factory_fabric" && <FabricInwardPage notify={notify} />}
-        {["factory_cutting", "factory_jobwork", "factory_button", "factory_qc", "factory_finished"].includes(page) && <FactoryTrackingPage page={page} notify={notify} onNavigate={go} />}
+        {["factory_cutting", "factory_jobwork", "factory_button", "factory_qc", "factory_finished"].includes(page) && <FactoryTrackingPage page={page} notify={notify} onNavigate={go} bondcraftMode={businessName().trim().toLowerCase().includes("bondcraft")} onCreateInvoice={page === "factory_finished" && businessName().trim().toLowerCase().includes("bondcraft") ? () => void openFinishedGoodsInvoice() : undefined} />}
         {page === "parties" && <Parties onSelectInvoice={openInvoiceDetail} invoiceDetailOpen={!!activeInvoiceModal} rows={partyRows} setRows={setPartyRows} notify={notify} apiMode={apiMode} onNavigateReport={() => setPage("reports")} autoOpenShareLedger={autoOpenShareLedger} onClearAutoOpenShareLedger={() => setAutoOpenShareLedger(false)} />} 
         {page === "items" && (
           <Items key={currentBranchId} rows={productRows} invoices={invoiceRows} setRows={setProductRows} notify={notify} apiMode={apiMode} invoiceDetailOpen={!!activeInvoiceModal} bondcraftMode={businessName().trim().toLowerCase().includes("bondcraft")} onOpenInvoice={async id => { const invoice = await api.sale(id); setActiveInvoiceModal(invoice); }} />
