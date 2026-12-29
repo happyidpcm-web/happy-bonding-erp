@@ -3654,7 +3654,7 @@ function Sales({rows,products,parties,setting,setSetting,setRows,setParties,setP
               const prod = products.find(p => String(p.id) === String(ul.variantId));
               if (prod) {
                 newLines.push({
-                  product: { ...prod, mrp: ul.mrp, sellingPrice: ul.price },
+                  product: { ...prod, name: bondcraftMode ? ul.name : prod.name, mrp: ul.mrp, sellingPrice: ul.price },
                   qty: ul.qty,
                   discount: ul.discount || 0,
                   taxRate: ul.tax ?? 0

@@ -1063,11 +1063,12 @@ app.post("/api/sales", requirePermission("sales.write"), async (req, res) => {
   if (input.partyId && !party) return res.status(400).json({ error: "Party does not belong to this branch" });
   if (existing) return res.json(existing);
   const [organization, variants, setting] = await Promise.all([
-    db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { stateCode: true } }),
+    db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true, stateCode: true } }),
     db.productVariant.findMany({ where: { id: { in: input.lines.map(x => x.variantId) }, product: { organizationId, branchId } }, include: { product: { include: { taxRate: true } } } }),
     getInvoiceSetting(organizationId, branchId),
   ]);
   if (variants.length !== new Set(input.lines.map(x => x.variantId)).size) return res.status(400).json({ error: "One or more variants are invalid" });
+  const isBondcraft = organization.name.toLocaleLowerCase().includes("bondcraft");
   const variantsById = new Map(variants.map(variant => [variant.id, variant]));
   const isInterState = input.placeOfSupply !== organization.stateCode;
   const lineBaseBeforeInvoiceDiscount = input.lines.reduce((sum, line) => sum + Math.max(0, line.quantity * line.unitPrice - line.discount), 0);
@@ -1115,7 +1116,7 @@ app.post("/api/sales", requirePermission("sales.write"), async (req, res) => {
       });
     }
     const number = `${prefix}${numToUse}`;
-    const invoice = await tx.salesInvoice.create({ data: { organizationId, branchId, partyId: input.partyId, invoiceNumber: number, invoiceDate: input.invoiceDate, status: "POSTED", paymentStatus: paymentStatus(finalPaidAmount, grandTotal), placeOfSupply: input.placeOfSupply, subtotal: lineSubtotal, discountTotal: round2(lineDiscount + input.invoiceDiscount), invoiceDiscount: input.invoiceDiscount, couponDiscount: input.couponDiscount, additionalCharges: input.additionalCharges, taxableTotal: lineTaxable, cgstTotal: calculated.reduce((s,x)=>s+x.cgst,0), sgstTotal: calculated.reduce((s,x)=>s+x.sgst,0), igstTotal: calculated.reduce((s,x)=>s+x.igst,0), grandTotal, paidAmount: finalPaidAmount, notes: input.notes, idempotencyKey: input.idempotencyKey, postedAt: new Date(), lines: { createMany: { data: calculated.map(x => ({ variantId: x.v.id, itemName: x.v.product.name, sku: x.v.sku, hsnCode: x.v.product.hsnCode ?? "", quantity: x.input.quantity, unitPrice: x.input.unitPrice, mrp: x.input.mrp ?? x.v.mrp, purchasePriceAtSale: x.v.purchasePrice, totalCostAtSale: Number(x.v.purchasePrice) * x.input.quantity, discount: x.input.discount, taxableAmount: x.taxable, taxRate: x.rate, cgst: x.cgst, sgst: x.sgst, igst: x.igst, total: x.total })) } } } });
+    const invoice = await tx.salesInvoice.create({ data: { organizationId, branchId, partyId: input.partyId, invoiceNumber: number, invoiceDate: input.invoiceDate, status: "POSTED", paymentStatus: paymentStatus(finalPaidAmount, grandTotal), placeOfSupply: input.placeOfSupply, subtotal: lineSubtotal, discountTotal: round2(lineDiscount + input.invoiceDiscount), invoiceDiscount: input.invoiceDiscount, couponDiscount: input.couponDiscount, additionalCharges: input.additionalCharges, taxableTotal: lineTaxable, cgstTotal: calculated.reduce((s,x)=>s+x.cgst,0), sgstTotal: calculated.reduce((s,x)=>s+x.sgst,0), igstTotal: calculated.reduce((s,x)=>s+x.igst,0), grandTotal, paidAmount: finalPaidAmount, notes: input.notes, idempotencyKey: input.idempotencyKey, postedAt: new Date(), lines: { createMany: { data: calculated.map(x => ({ variantId: x.v.id, itemName: isBondcraft ? invoiceVariantLabel(x.v.product.name, x.v.color, x.v.size) : x.v.product.name, sku: x.v.sku, hsnCode: x.v.product.hsnCode ?? "", quantity: x.input.quantity, unitPrice: x.input.unitPrice, mrp: x.input.mrp ?? x.v.mrp, purchasePriceAtSale: x.v.purchasePrice, totalCostAtSale: Number(x.v.purchasePrice) * x.input.quantity, discount: x.input.discount, taxableAmount: x.taxable, taxRate: x.rate, cgst: x.cgst, sgst: x.sgst, igst: x.igst, total: x.total })) } } } });
     await tx.stockMovement.createMany({ data: calculated.map(x => ({ branchId, variantId: x.v.id, type: "SALE" as const, quantity: -x.input.quantity, referenceType: "SalesInvoice", referenceId: invoice.id })) });
     for (const part of input.paymentBreakdown ?? [{ mode: input.paymentMode, amount: finalPaidAmount }]) {
       if (part.amount <= 0) continue;
@@ -1171,6 +1172,7 @@ app.put("/api/sales/:id", requirePermission("sales.write"), async (req, res) => 
   if (oldInvoice.status === "CANCELLED") return res.status(400).json({ error: "Cancelled invoice cannot be edited" });
 
   const organization = await db.organization.findUniqueOrThrow({ where: { id: organizationId } });
+  const isBondcraft = organization.name.toLocaleLowerCase().includes("bondcraft");
   const variants = await db.productVariant.findMany({ where: { id: { in: input.lines.map(x => x.variantId) }, product: { organizationId, branchId } }, include: { product: { include: { taxRate: true } } } });
   if (variants.length !== new Set(input.lines.map(x => x.variantId)).size) return res.status(400).json({ error: "One or more variants are invalid" });
   const isInterState = input.placeOfSupply !== organization.stateCode;
@@ -1279,7 +1281,7 @@ app.put("/api/sales/:id", requirePermission("sales.write"), async (req, res) => 
         } : {}),
         paidAmount: finalPaidAmount,
         notes: input.notes,
-        lines: changes.linesChanged ? { createMany: { data: calculated.map(x => ({ variantId: x.v.id, itemName: x.v.product.name, sku: x.v.sku, hsnCode: x.v.product.hsnCode ?? "", quantity: x.input.quantity, unitPrice: x.input.unitPrice, mrp: x.input.mrp ?? x.v.mrp, purchasePriceAtSale: x.v.purchasePrice, totalCostAtSale: Number(x.v.purchasePrice) * x.input.quantity, discount: x.input.discount, taxableAmount: x.taxable, taxRate: x.rate, cgst: x.cgst, sgst: x.sgst, igst: x.igst, total: x.total })) } } : undefined,
+        lines: changes.linesChanged ? { createMany: { data: calculated.map(x => ({ variantId: x.v.id, itemName: isBondcraft ? invoiceVariantLabel(x.v.product.name, x.v.color, x.v.size) : x.v.product.name, sku: x.v.sku, hsnCode: x.v.product.hsnCode ?? "", quantity: x.input.quantity, unitPrice: x.input.unitPrice, mrp: x.input.mrp ?? x.v.mrp, purchasePriceAtSale: x.v.purchasePrice, totalCostAtSale: Number(x.v.purchasePrice) * x.input.quantity, discount: x.input.discount, taxableAmount: x.taxable, taxRate: x.rate, cgst: x.cgst, sgst: x.sgst, igst: x.igst, total: x.total })) } } : undefined,
       },
     });
     if (changes.stockChanged) {
@@ -1802,6 +1804,9 @@ function setupDailyBackupScheduler() {
 }
 
 function round2(value: number) { return Math.round((value + Number.EPSILON) * 100) / 100; }
+function invoiceVariantLabel(productName: string, color?: string | null, size?: string | null) {
+  return [productName, color?.trim(), size && size !== "-" ? size.trim() : ""].filter(Boolean).join(" · ");
+}
 function financialYear(date: Date) { const year = date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1; return `${String(year).slice(-2)}-${String(year + 1).slice(-2)}`; }
 function paymentStatus(paid: number, total: number): PaymentStatus { return paid <= 0 ? "UNPAID" : paid >= total ? "PAID" : "PARTIALLY_PAID"; }
 function normalizePhone(value: unknown) {
